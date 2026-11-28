@@ -40,6 +40,7 @@ python -m pip install -r tests/requirements.txt
 python -m playwright install chromium
 python tests/run_ui_tests.py
 python tests/test_editor_ui.py
+python tests/test_responsive_ui.py
 ```
 
 برای مرورگر Edge نصب‌شده در ویندوز، متغیر محیطی `PLAYWRIGHT_CHANNEL=msedge` قابل استفاده است.

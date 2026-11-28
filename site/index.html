@@ -34,12 +34,14 @@
     <div class="startup-name">فاکتورساز</div><div class="startup-dots"><i></i><i></i><i></i></div></div>
   </div>
 
+  <div class="app-tools" role="group" aria-label="Application tools">
   <button type="button" id="langToggle" class="dark-mode-toggle" title="زبان" style="left:66px; font-size:13px; font-weight:700; font-family:inherit;">EN</button>
   <button type="button" id="darkModeToggle" class="dark-mode-toggle" title="حالت تاریک / روشن">🌙</button>
 
   <button type="button" id="supportFab" class="dark-mode-toggle" title="پشتیبانی" style="display:none; left:auto; right:16px;">💬</button>
   <div id="supportMenu" class="support-menu"></div>
   <button type="button" id="installFab" class="dark-mode-toggle" title="نصب برنامه" style="display:none; left:116px;">📲</button>
+  </div>
   <div id="licenseOverlay" class="lic-overlay" role="dialog" aria-modal="true">
     <div class="lic-card">
       <div class="lic-head">
@@ -606,9 +608,9 @@
           <button type="button" class="btn outline" id="saveInvoiceBtn">💾 ذخیره فاکتور</button>
           <button type="button" class="btn" id="printBtn">⬇️ دریافت خروجی PDF</button>
           <button type="button" class="btn outline" id="shareBtn">📤 ارسال</button>
-          <div id="saveStatus" role="status" aria-live="polite" class="hint"></div>
           <button type="button" class="btn outline" id="newInvoiceBtn">فاکتور جدید</button>
         </div>
+          <div id="saveStatus" role="status" aria-live="polite" class="hint"></div>
         <div class="hint">دکمهٔ «دریافت خروجی PDF» پنجرهٔ چاپ مرورگر را باز می‌کند؛ در آن، مقصد را «Save as PDF» یا «ذخیره PDF» انتخاب کنید.</div>
       </div>
 

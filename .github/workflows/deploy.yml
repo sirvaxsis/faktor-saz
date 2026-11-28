@@ -37,6 +37,7 @@ jobs:
         run: |
           python tests/run_ui_tests.py
           python tests/test_editor_ui.py
+          python tests/test_responsive_ui.py
 
   deploy:
     needs: test

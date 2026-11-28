@@ -2615,7 +2615,6 @@
     storage.set('inv_lang', LANG);
     applyLang();
   });
-  if(LANG === 'en') applyLang();
 
   // ---------- جا دادن پیش‌نمایش فاکتور در عرض صفحهٔ موبایل ----------
   function fitSheetToScreen(){
@@ -3867,6 +3866,8 @@
   });
   // Public editor boundary used by drafts and integration checks.
   window.InvoiceEditor = { capture:collectFormData, load:loadRecordIntoForm, save:passLicenseAndSave };
+  // Language-dependent UI must run after profiles, templates and job controls exist.
+  if(LANG === 'en'){ applyLang(); fitSheetToScreen(); }
   draftController.restore();
   renderPreview();
   if(window.AppStartup) AppStartup.ready();
