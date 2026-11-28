@@ -1,0 +1,20 @@
+#appStartup{display:none;position:fixed;inset:0;z-index:100000;background:#06191e;color:#e4fff5;place-items:center;pointer-events:none;animation:startup-fallback .24s 3.5s forwards}
+@media(display-mode:standalone){#appStartup{display:grid}}
+.installed-app #appStartup{display:grid}
+.startup-brand{text-align:center;font-family:Tahoma,system-ui,sans-serif;animation:brand-enter .55s ease-out both}
+.startup-icon{position:relative;width:112px;height:112px;margin:auto;overflow:hidden;border-radius:28px;filter:drop-shadow(0 8px 26px #00d39920)}
+.startup-icon img{display:block}
+.startup-icon:after{content:"";position:absolute;inset:-50%;background:linear-gradient(115deg,transparent 40%,#b1ffe826 50%,transparent 60%);transform:translateX(-65%);animation:brand-shine .9s .1s ease-out both}
+.startup-name{margin-top:18px;font-size:24px;font-weight:700;letter-spacing:-.4px}
+.startup-dots{display:flex;justify-content:center;gap:6px;margin-top:22px}
+.startup-dots i{height:5px;width:5px;border-radius:50%;background:#00df9d;animation:brand-dot .8s ease-in-out infinite alternate}
+.startup-dots i:nth-child(2){animation-delay:.15s}.startup-dots i:nth-child(3){animation-delay:.3s}
+#appStartup.startup-done{animation:startup-fallback .2s forwards}
+@keyframes brand-enter{from{opacity:0;transform:translateY(10px) scale(.95)}to{opacity:1;transform:none}}
+@keyframes brand-shine{to{transform:translateX(65%)}}
+@keyframes brand-dot{to{opacity:.3;transform:translateY(-3px)}}
+@keyframes startup-fallback{to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){.startup-brand,.startup-icon:after,.startup-dots i{animation:none}#appStartup.startup-done{display:none}}
+@media print{#appStartup,#saveStatus,#saveInvoiceBtn{display:none!important}}
+.panel>h2[role=button]:focus-visible{outline:3px solid #00aa80;outline-offset:3px;border-radius:6px}
+#saveStatus{min-height:1.5em}

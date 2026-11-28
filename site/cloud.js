@@ -61,6 +61,13 @@
   // ============================================================================
   //  کلاینت REST (Auth + RPC + Select)
   // ============================================================================
+  function timedFetch(url, options){
+    options = Object.assign({}, options || {});
+    var controller = new AbortController();
+    options.signal = controller.signal;
+    var timer = setTimeout(function(){ controller.abort(); }, 15000);
+    return fetch(url, options).finally(function(){ clearTimeout(timer); });
+  }
   var base = String(CFG.supabaseUrl || '').replace(/\/+$/, '');
   var session = null;
   var refreshing = null;
@@ -85,7 +92,7 @@
     if(!session || !session.refresh_token) return Promise.resolve(false);
     if(refreshing) return refreshing;
     refreshing = (function(){
-      return fetch(base + '/auth/v1/token?grant_type=refresh_token', {
+      return timedFetch(base + '/auth/v1/token?grant_type=refresh_token', {
         method:'POST', headers:{ 'apikey': CFG.anonKey, 'Content-Type':'application/json' },
         body: JSON.stringify({ refresh_token: session.refresh_token })
       }).then(function(res){
@@ -109,7 +116,7 @@
     return (auth && session ? ensureFresh() : Promise.resolve(true)).then(function(){
       var tok = (auth && session) ? session.access_token : CFG.anonKey;
       var headers = Object.assign({ 'apikey': CFG.anonKey, 'Authorization': 'Bearer ' + tok, 'Content-Type':'application/json' }, o.headers || {});
-      return fetch(base + path, { method: o.method || 'GET', headers: headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) })
+      return timedFetch(base + path, { method: o.method || 'GET', headers: headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) })
         .catch(function(){ throw { code:'offline', message:'network' }; })
         .then(function(res){
           return res.text().then(function(txt){
@@ -200,7 +207,7 @@
     'inv_job','inv_job_label','inv_app_title','inv_default_note','inv_default_reminder_months','inv_default_reminder_on','inv_show_vat_column','inv_show_unit_column','inv_show_row_total_column',
     'inv_profiles','inv_last_number','inv_last_pf','inv_overdue_days','inv_reminder_lead_days','inv_custom_pdf_name_on'];
   var NUMERIC_MAX_KEYS = { inv_last_number:1, inv_last_pf:1 };
-  var CACHE_KEYS = ['inv_records','inv_trash','inv_cloud_owner','inv_cloud_queue','inv_cloud_settings_rev','inv_cloud_settings_dirty','inv_cloud_first_link','inv_cloud_account','inv_sync_conflicts'];
+  var CACHE_KEYS = ['inv_records','inv_trash','inv_cloud_owner','inv_cloud_queue','inv_cloud_settings_rev','inv_cloud_settings_dirty','inv_cloud_first_link','inv_cloud_account','inv_sync_conflicts','inv_draft'];
 
   function deviceId(){ var d = LS.get('inv_cloud_device'); if(!d){ d = uuid().replace(/-/g,'').slice(0,24); LS.set('inv_cloud_device', d); } return d; }
   function reloadSoon(){ setTimeout(function(){ location.reload(); }, 150); }
@@ -369,6 +376,7 @@
   function saveInvoice(record, o){
     o = o || {};
     if(!session) return Promise.resolve({ ok:false, error:'not_authenticated' });
+    var owner = session.user && session.user.id;
     var requestId = uuid();
     function attempt(n){
       return rpc('save_invoice', { p_id: record.id, p_data: stripMeta(record), p_request_id: requestId, p_base_rev: o.baseRev === undefined ? null : o.baseRev, p_device_id: deviceId() })
@@ -380,6 +388,7 @@
         });
     }
     return attempt(0).then(function(res){
+      if(!session || (session.user && session.user.id) !== owner) return { ok:false, error:'session_expired' };
       if(res && res.ok){ account = Object.assign({}, account || {}, { state: res.state }); LS.set('inv_cloud_account', JSON.stringify(account)); renderChip(); }
       return res;
     }).catch(function(e){ return { ok:false, error: (e && e.code) || 'unknown' }; });
@@ -502,7 +511,9 @@
     }).catch(function(){});
   }
   function loadAccount(){
+    var owner = session && session.user && session.user.id;
     return rpc('get_account').then(function(acc){
+      if(!session || (session.user && session.user.id) !== owner) throw { code:'session_expired' };
       if(acc && acc.ok){ if(window.__cloudRefreshPreview) setTimeout(window.__cloudRefreshPreview, 0); account = acc; LS.set('inv_cloud_account', JSON.stringify({ id: acc.id, email: acc.email, email_confirmed: acc.email_confirmed, state: acc.state, is_admin: acc.is_admin })); renderChip(); return acc; }
       throw { code: (acc && acc.error) || 'unknown' };
     });
@@ -830,6 +841,18 @@
 
   on('signedout', function(){ renderChip(); openAuth(errText('session_expired')); });
 
+  function accountStorageChanged(event){
+    if(event.key !== null && event.key !== 'inv_cloud_session' && event.key !== 'inv_cloud_owner') return;
+    var next = readSession();
+    var oldId = session && session.user && session.user.id;
+    var nextId = next && next.user && next.user.id;
+    if(oldId !== nextId){
+      // Another tab switched accounts. Stop old requests writing into the new account's cache.
+      session = null; account = null; pullSequence++;
+      reloadSoon();
+    } else session = next;
+  }
+
   // پنجرهٔ «انتخاب شغل» (اولین ورود) نباید زیر پنجرهٔ ورود بماند؛ اول شغل انتخاب شود، بعد ورود/ثبت‌نام
   function whenJobChosen(fn){
     var jo = document.getElementById('jobOverlay');
@@ -839,6 +862,7 @@
   function boot(){
     IS_APP = !!document.getElementById('invoiceSheet');
     if(!IS_APP) return;
+    window.addEventListener('storage', accountStorageChanged);
     installBrand();
     if(window.__cloudRefreshPreview) window.__cloudRefreshPreview();
     setupDom();

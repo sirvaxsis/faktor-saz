@@ -12,7 +12,7 @@ function environment(initial = {}, unavailable = false) {
   const context = {
     document: { readyState: 'loading', body: null, addEventListener() {}, getElementById() { return null; } },
     location: { hash: '', origin: 'http://localhost', pathname: '/', search: '' },
-    navigator: {}, setTimeout() {}, setInterval() {}, clearInterval() {},
+    navigator: {}, Blob, setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {},
     crypto: require('node:crypto').webcrypto,
     localStorage: {
       getItem: key => values.get(key) ?? null,
@@ -25,6 +25,8 @@ function environment(initial = {}, unavailable = false) {
   vm.createContext(context);
   vm.runInContext(read('storage.js'), context);
   vm.runInContext(read('invoice-core.js'), context);
+  vm.runInContext(read('documents.js'), context);
+  vm.runInContext(read('drafts.js'), context);
   return context;
 }
 
@@ -37,7 +39,7 @@ function cloudEnvironment(initial = {}) {
   let source = read('cloud.js');
   const end = source.lastIndexOf('})();');
   source = source.slice(0, end) + `
-    window.harness = { enqueue:enqueue, pull:pull,
+    window.harness = { enqueue:enqueue, pull:pull, onStorage:accountStorageChanged,
       setRpc:function(fn){ rpc=fn; }, setSelect:function(fn){ select=fn; } };
     account={id:'user-a',email_confirmed:true};
   ` + source.slice(end);
@@ -163,7 +165,7 @@ test('an invoice created during a pull is kept even when absent from its remote 
 });
 
 test('all application scripts parse, including admin; record identifiers are escaped', () => {
-  for (const file of ['storage.js', 'invoice-core.js', 'cloud.js', 'sw.js', 'license-config.js', 'cloud-config.js']) new vm.Script(read(file));
+  for (const file of ['storage.js', 'invoice-core.js', 'documents.js', 'drafts.js', 'startup.js', 'app.js', 'cloud.js', 'sw.js', 'license-config.js', 'cloud-config.js']) new vm.Script(read(file));
   for (const file of ['index.html', 'admin.html']) {
     for (const match of read(file).matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
       if (match[1].trim()) new vm.Script(match[1]);
@@ -171,4 +173,50 @@ test('all application scripts parse, including admin; record identifiers are esc
     assert.ok(read(file).indexOf('storage.js') < read(file).indexOf('cloud.js'));
   }
   assert.ok(!read('index.html').includes('${r.id}'));
+  assert.ok(!read('app.js').includes('${r.id}'));
+});
+
+test('drafts are scoped to the active account and cleared on explicit discard', () => {
+  const c = environment();
+  let owner = 'account-a';
+  const drafts = c.InvoiceDrafts.create({
+    owner: () => owner, capture: () => ({ form: { custName:'Private draft', items:[] } }),
+    restore() {}, status() {}
+  });
+  assert.equal(drafts.save(), true);
+  assert.equal(drafts.read().editor.form.custName, 'Private draft');
+  owner = 'account-b';
+  assert.equal(drafts.read(), null);
+  owner = null;
+  assert.equal(drafts.read(), null);
+  assert.equal(drafts.save(), false);
+  owner = 'account-a';
+  drafts.clear();
+  assert.equal(drafts.read(), null);
+});
+
+test('preparing a document creates an independent, safe seller snapshot', async () => {
+  const c = environment();
+  const original = { items:[], sellerSnapshot:{ fields:{companyName:'At issue'}, logo:'x" onerror="alert()' } };
+  const record = await c.InvoiceDocuments.prepare(original);
+  original.sellerSnapshot.fields.companyName = 'Later change';
+  assert.equal(record.sellerSnapshot.fields.companyName, 'At issue');
+  assert.equal(record.sellerSnapshot.logo, '');
+  assert.equal(record.schemaVersion, 2);
+  await assert.rejects(c.InvoiceDocuments.prepare({ note:'x'.repeat(300000) }), /invoice_too_large/);
+});
+
+test('switching accounts in another tab rejects late save results from the old account', async () => {
+  const c = cloudEnvironment();
+  let resolve;
+  c.harness.setRpc(() => new Promise(done => { resolve = done; }));
+  const saving = c.Cloud.saveInvoice({id:'invoice-a', items:[]});
+  c.InvoiceStorage.set('inv_cloud_session', JSON.stringify({ access_token:'other', user:{ id:'account-b' } }));
+  c.harness.onStorage({ key:'inv_cloud_session' });
+  resolve({ok:true,id:'invoice-a',rev:1,state:{}});
+  const result = await saving;
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'session_expired');
+  assert.equal(c.CloudClient.session(), null);
+  assert.equal(c.Cloud.account(), null);
 });

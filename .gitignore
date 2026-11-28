@@ -1,3 +1,5 @@
 __pycache__/
 tests/RESULTS.json
+tests/EDITOR_RESULTS.json
+tests/startup-preview.png
 node_modules/

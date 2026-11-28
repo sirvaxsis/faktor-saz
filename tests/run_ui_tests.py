@@ -77,6 +77,9 @@ def start_servers():
 def newpage(browser, **kw):
     ctx = browser.new_context(viewport={'width': 1100, 'height': 900}, **kw)
     pg = ctx.new_page()
+    # Keep integration tests independent of external font/CDN availability.
+    pg.route('https://fonts.googleapis.com/**', lambda route: route.abort())
+    pg.route('https://fonts.gstatic.com/**', lambda route: route.abort())
     errors = []
     pg.on('pageerror', lambda e: errors.append(str(e)))
 
