@@ -377,7 +377,7 @@ def run(browser):
 
     # ---------------------------------------------------------------- 15) PWA/کش و اسرار
     cache_info = pg.evaluate("""async () => { const regs = await navigator.serviceWorker.getRegistrations(); const keys = await caches.keys(); let urls = []; for(const k of keys){ const c = await caches.open(k); urls = urls.concat((await c.keys()).map(r => r.url)); } return { regs: regs.length, keys, urls }; }""")
-    check('15a: service worker registered, cache is versioned', cache_info['regs'] >= 1 and any(k.startswith('factor-v1') for k in cache_info['keys']), cache_info['keys'])
+    check('15a: service worker registered, cache is versioned', cache_info['regs'] >= 1 and any(re.fullmatch(r'factor-v[0-9]+(?:-[a-z0-9-]+)?', k) for k in cache_info['keys']), cache_info['keys'])
     check('15b: API/auth responses are never cached by the service worker', not any(':%d' % MOCK in u for u in cache_info['urls']), [u for u in cache_info['urls'] if ':%d' % MOCK in u][:3])
     bad = []
     for root, _, files in os.walk(SITE):
