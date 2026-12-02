@@ -1,0 +1,11 @@
+{
+  "name": "faktor-saz",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/regression.test.cjs tests/edit-history.test.cjs",
+    "test:sql": "node --test tests/edit-history-sql.test.cjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1"
+  }
+}

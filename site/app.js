@@ -4,6 +4,7 @@
 
   // ================= Bilingual (Persian / English) =================
   const D = [
+  ['نمایش سابقه ویرایش روی فاکتور / PDF','Show edit history on the invoice / PDF'],
   ['🔑 لایسنس و اشتراک','🔑 License & subscription'],['🔑 فعال‌سازی / خرید','🔑 Activate / Buy'],['بستن','Close'],['کد دستگاه شما:','Your device code:'],['کپی','Copy'],['کد فعال‌سازی را اینجا بچسبانید (با FL1. شروع می‌شود)','Paste the activation code here (starts with FL1.)'],['فعال‌سازی','Activate'],
   ['🔤 فونت‌ها و جای لوگو','🔤 Fonts & logo position'],['فونت متن فاکتور','Invoice text font'],['وزیرمتن','Vazirmatn'],['ساده (سیستم)','Plain (system)'],['نسخ سنتی','Traditional Naskh'],['فونت عنوان‌ها (نام شرکت و شماره فاکتور)','Heading font (company name & invoice number)'],['مثل متن','Same as text'],['نستعلیق','Nastaliq'],['رقعه‌ای','Ruqaa'],['ضخیم','Bold display'],['فونت‌های نستعلیق، رقعه‌ای و ضخیم از اینترنت بارگذاری می‌شوند؛ اگر آفلاین باشید یا هنوز نیامده باشند، فونت ساده نشان داده می‌شود.','Nastaliq, Ruqaa and Bold fonts are loaded from the internet; if you are offline or they have not loaded yet, a plain font is shown.'],['جای لوگو','Logo position'],['راست','Right'],['وسط','Center'],['چپ','Left'],['🖍️ رنگ عنوان‌ها و رنگ‌های ذخیره‌شده','🖍️ Heading colors & saved colors'],['رنگ عنوان‌ها','Heading color'],['رنگ مبلغ نهایی','Final amount color'],['خودکار','Auto'],['ذخیرهٔ رنگ‌های فعلی با یک نام (مثلاً «رنگ برند ما»)','Save current colors with a name (e.g. "Our brand color")'],['نام مجموعه رنگ','Color set name'],['💾 ذخیره','💾 Save'],['هنوز مجموعه رنگی ذخیره نشده است.','No color set saved yet.'],['حذف','Delete'],['🔁 انتقال ظاهر به دستگاه دیگر','🔁 Move design to another device'],['قالب، رنگ‌ها، فونت‌ها و رنگ‌های ذخیره‌شده را به‌صورت فایل یا کد متنی ببرید و روی گوشی یا کامپیوتر دیگر وارد کنید (مثلاً کد را در پیام‌رسان برای خودتان بفرستید).','Take the template, colors, fonts and saved colors as a file or text code and import them on another phone or computer (e.g. send the code to yourself in a messenger).'],['📤 دانلود فایل ظاهر','📤 Download design file'],['📥 ورود از فایل','📥 Import from file'],['کد ظاهر اینجا ساخته می‌شود یا کدی که از دستگاه دیگر دارید را اینجا بچسبانید','The design code is created here, or paste a code from another device'],['📋 ساخت و کپی کد','📋 Create & copy code'],['✅ اعمال کد','✅ Apply code'],['رنگ‌ها ذخیره شد','Colors saved'],['فایل ظاهر دانلود شد','Design file downloaded'],['ظاهر اعمال شد','Design applied'],['کد ظاهر ساخته و کپی شد','Design code created and copied'],['کد ساخته شد؛ آن را دستی کپی کنید','Code created; copy it manually'],['این فایل ظاهر معتبر نیست.','This design file is not valid.'],['این کد ظاهر معتبر نیست.','This design code is not valid.'],['ظاهر فعلی با ظاهر داخل این فایل جایگزین شود؟ (رنگ‌های ذخیره‌شده با فایل ادغام می‌شوند)','Replace the current design with the one in this file? (Saved colors are merged with the file.)'],
   ['مرکزی','Centered'],['دوبخشی','Split'],['کارتی','Card'],['قاب‌دار','Framed'],['فشرده','Compact'],['لوکس','Luxe'],
@@ -434,7 +435,7 @@
 
   // ---------- element refs ----------
   const el = (id) => document.getElementById(id);
-  let documentSeller = null, currentTaxVersion = 2, draftController = null, saveInProgress = false, lastSaveFingerprint = null;
+  let documentSeller = null, currentTaxVersion = 2, draftController = null, saveInProgress = false, lastSaveFingerprint = null, historyInitialized = false;
   const companyFields = ['companyName','companyPhone','companyAddress','companyEconomicId','companyNationalId','companyPostalCode','companyCardNumber','companySheba','companyBankName','companyAccountHolder'];
   let logoDataUrl = InvoiceCore.safeLogo(storage.get('inv_logo'));
 
@@ -1324,10 +1325,13 @@
         <div class="sig">امضای کارشناس<div class="sig-line"></div></div>
         <div class="sig">امضا/مهر مشتری<div class="sig-line"></div></div>
       </div>
+      ${el('showEditHistory').checked ? InvoiceHistory.printed(currentHistoryRecord(), historyOptions(false)) : ''}
       ${window.__licBrand ? window.__licBrand() : ''}
     `;
 
     refreshAllMoneyWords();
+
+    renderEditorHistory();
 
     // mini totals in the sticky action bar
     el('totalsMini').innerHTML = `
@@ -1407,6 +1411,8 @@
     el(id).addEventListener('input', updatePdfNamePreview);
   });
   updatePdfNamePreview();
+  el('showEditHistory').checked = storage.get('inv_show_edit_history') === '1';
+  el('showEditHistory').addEventListener('change', () => { storage.set('inv_show_edit_history', el('showEditHistory').checked ? '1' : '0'); renderPreview(); });
 
   function looksLikeNewInvoice(orig, cur){
     // ویرایش‌های معمولی (مبلغ، تعداد، توضیحات، غلط املایی، وضعیت پرداخت) آزادند.
@@ -1429,12 +1435,24 @@
   function currentSeller(){
     return InvoiceDocuments.seller(documentSeller || companySnapshot());
   }
+  function historyOptions(details){
+    return { en:LANG === 'en', details:!!details, online:!!(window.Cloud && Cloud.active()),
+      available:!!(window.Cloud && Cloud.editTrackingEnabled && Cloud.editTrackingEnabled()) };
+  }
+  function currentHistoryRecord(){ return historyInitialized && editingRecordId ? loadRecords().find(r => r.id === editingRecordId) : null; }
+  function renderEditorHistory(){
+    if(!historyInitialized) return;
+    const record = currentHistoryRecord(), panel = el('invoiceHistory');
+    panel.hidden = !record;
+    panel.innerHTML = record ? InvoiceHistory.render(record, historyOptions(true)) : '';
+  }
   function editorFingerprint(){ return JSON.stringify(collectFormData()); }
   function commitSavedRecord(record, res){
-    record = InvoiceDocuments.clone(record);
-    if(res){ record.id = res.id; record._rev = res.rev; }
+    record = InvoiceDocuments.clone(res && res.record ? res.record : record);
+    if(res){ record.id = res.id; record._rev = res.rev; if(res.editMeta) record.editMeta = InvoiceDocuments.clone(res.editMeta); }
     const records = loadRecords();
     const idx = records.findIndex(r => r.id === record.id);
+    if(!(window.Cloud && Cloud.active())) record.editMeta = InvoiceHistory.next(idx === -1 ? null : records[idx], record);
     if(idx === -1) records.unshift(record); else records[idx] = record;
     saveRecordsArr(records, { noSync:true });
     editingRecordId = record.id;
@@ -1498,6 +1516,7 @@
         showToast(JX('فاکتور ثبت شد؛ تغییرات جدید فرم هنوز پیش‌نویس هستند.', 'Invoice saved; newer form changes are still a draft.'));
         return false;
       }
+      if(InvoiceHistory.content(saved) !== InvoiceHistory.content(built.record) || saved.paidStatus !== built.record.paidStatus) loadRecordIntoForm(saved);
       documentSeller = saved.sellerSnapshot;
       lastSaveFingerprint = editorFingerprint();
       if(draftController) draftController.clear();
@@ -1907,8 +1926,10 @@
     const records = loadRecords();
     const idx = records.findIndex(r => r.id === id);
     if(idx === -1) return;
+    const previous = InvoiceDocuments.clone(records[idx]);
     records[idx].paidStatus = newStatus;
     if(newStatus === 'paid') records[idx].paidAt = Date.now();
+    if(!(window.Cloud && Cloud.active())) records[idx].editMeta = InvoiceHistory.next(previous, records[idx]);
     saveRecordsArr(records);
     if(editingRecordId === id){ el('paidStatus').value = newStatus; syncPaidStatusButtons(); }
     renderRecordsList(el('recordSearch').value);
@@ -1983,6 +2004,7 @@
           <div class="record-main">
             <div class="record-title">${docLabel(r)} ${escapeHtml(r.invNumber || '—')} — ${escapeHtml(r.custName || 'بدون نام')}</div>
             <div class="record-sub">${escapeHtml(r.custPhone || '')}${r.custAddress ? ' · ' + escapeHtml(r.custAddress) : ''}</div>
+            <div class="record-edit-meta">${InvoiceHistory.render(r, historyOptions(false))}</div>
           </div>
           <div class="record-right">
             ${categoriesOf(r).length ? `<span class="record-category-badge">🏷️ ${escapeHtml(categoriesOf(r).join('، '))}</span>` : ''}
@@ -3823,7 +3845,7 @@
   applyJobUI(); renderJobGrid();
   if(needsJobChoice) openJobChooser();
 
-  window.__cloudRefreshUI = function(){ renderRecordsList(el('recordSearch').value); renderReport(); renderOverdueList(); renderCustomerProfile(); renderTrashList(); renderServiceReminders(); renderInvNumberHint(); };
+  window.__cloudRefreshUI = function(){ renderRecordsList(el('recordSearch').value); renderReport(); renderOverdueList(); renderCustomerProfile(); renderTrashList(); renderServiceReminders(); renderInvNumberHint(); renderEditorHistory(); };
   window.__cloudRefreshPreview = function(){ renderPreview(); };
   document.querySelectorAll('.panel > h2[role="button"]').forEach(heading => {
     const panel = heading.parentElement;
@@ -3847,7 +3869,7 @@
     status: editorStatus
   });
   function draftChanged(event){
-    if(saveInProgress || !event.target.closest('.form-col') || event.target.closest('#cloudOverlay')) return;
+    if(saveInProgress || !event.target.closest('.form-col') || event.target.closest('#cloudOverlay,#showEditHistory')) return;
     draftController.schedule();
   }
   document.addEventListener('input', draftChanged);
@@ -3868,6 +3890,7 @@
   window.InvoiceEditor = { capture:collectFormData, load:loadRecordIntoForm, save:passLicenseAndSave };
   // Language-dependent UI must run after profiles, templates and job controls exist.
   if(LANG === 'en'){ applyLang(); fitSheetToScreen(); }
+  historyInitialized = true;
   draftController.restore();
   renderPreview();
   if(window.AppStartup) AppStartup.ready();

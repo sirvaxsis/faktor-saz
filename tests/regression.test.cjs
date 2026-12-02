@@ -165,7 +165,7 @@ test('an invoice created during a pull is kept even when absent from its remote 
 });
 
 test('all application scripts parse, including admin; record identifiers are escaped', () => {
-  for (const file of ['storage.js', 'invoice-core.js', 'documents.js', 'drafts.js', 'startup.js', 'app.js', 'cloud.js', 'sw.js', 'license-config.js', 'cloud-config.js']) new vm.Script(read(file));
+  for (const file of ['storage.js', 'invoice-core.js', 'documents.js', 'drafts.js', 'startup.js', 'edit-history.js', 'app.js', 'cloud.js', 'sw.js', 'license-config.js', 'cloud-config.js']) new vm.Script(read(file));
   for (const file of ['index.html', 'admin.html']) {
     for (const match of read(file).matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
       if (match[1].trim()) new vm.Script(match[1]);

@@ -10,6 +10,7 @@
 <script src="storage.js"></script>
 <script src="invoice-core.js"></script>
 <script src="documents.js"></script>
+<script src="edit-history.js"></script>
 <script src="drafts.js"></script>
 <script src="startup.js"></script>
 <script src="cloud.js"></script>
@@ -116,6 +117,8 @@
         <button type="button" class="btn ghost sm" id="useCurrentSellerBtn">استفاده از مشخصات فعلی شرکت</button>
         <button type="button" class="btn ghost sm" id="cancelEditBtn" style="padding:4px 10px; white-space:nowrap;">لغو ویرایش</button>
       </div>
+
+      <div id="invoiceHistory" class="invoice-history" hidden aria-live="polite"></div>
 
       <div class="panel collapsed" id="panelLicense" style="display:none;">
         <h2 role="button" tabindex="0" aria-controls="panelLicenseBody" onclick="togglePanel('panelLicense')">🔑 لایسنس و اشتراک <span class="arrow">▾</span></h2>
@@ -603,6 +606,7 @@
           </label>
           <input type="text" id="customPdfName" placeholder="نام فایل را بنویسید (بدون .pdf)" style="display:none;">
           <div class="hint" id="pdfNamePreview"></div>
+          <label class="edit-history-toggle"><input type="checkbox" id="showEditHistory"> نمایش سابقه ویرایش روی فاکتور / PDF</label>
         </div>
         <div class="action-btns">
           <button type="button" class="btn outline" id="saveInvoiceBtn">💾 ذخیره فاکتور</button>

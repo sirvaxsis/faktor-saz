@@ -8,7 +8,7 @@
    - درستیِ SQL و RLS واقعی را ثابت نمی‌کند؛ آن را با tests/004_tests.sql روی Supabase واقعی آزمایش کنید.
 اجرا:  python3 mock_supabase.py [port]      (پیش‌فرض 8790)
 """
-import json, re, sys, threading, time, uuid
+import copy, json, re, sys, threading, time, uuid
 from datetime import datetime, timedelta, timezone
 from flask import Flask, request, jsonify, make_response
 
@@ -24,6 +24,7 @@ profiles = {}
 invoices = {}         # (uid, id) -> dict
 entitlements = []
 payments = []
+edit_requests = {}
 quota_events = {}     # (uid, request_id) -> dict
 audit = []
 security = []
@@ -213,7 +214,7 @@ def m_config():
 @app.route('/mock/reset')
 def m_reset():
     with G:
-        for d in (users, by_id, access, refresh, profiles, invoices, quota_events, devices):
+        for d in (users, by_id, access, refresh, profiles, invoices, quota_events, devices, edit_requests):
             d.clear()
         for l in (entitlements, payments, audit, security):
             l.clear()
@@ -350,6 +351,14 @@ def rpc_save_invoice(uid, a):
             return fail('too_large')
         if SETTINGS['max_devices'] > 0 and (a.get('p_device_id') not in devices.get(uid, {})):
             return fail('device_not_registered')
+        prior = edit_requests.get((uid, rid))
+        if prior:
+            if prior['args'] != a:
+                return fail('request_reuse')
+            result = copy.deepcopy(prior['result'])
+            current = invoices[(uid, result['id'])]
+            result.update(record=copy.deepcopy(current['data']), editMeta=current['data']['editMeta'], rev=current['rev'])
+            return result
         prev = quota_events.get((uid, rid))
         if prev:
             return prev['result'] if prev['invoice_id'] == pid else fail('request_reuse')
@@ -383,6 +392,19 @@ def rpc_save_invoice(uid, a):
         d = clean(data)
         d['id'] = target
         t = now()
+        previous = None if is_new else ex['data']
+        ignored = {'id','savedAt','updatedAt','_rev','deletedAt','editMeta','paidStatus','paidAt','nextServiceDate','nextServiceTs','serviceReminderEnabled','serviceReminderMonths','brandFree','schemaVersion','taxCalculationVersion'}
+        meta = copy.deepcopy((previous or {}).get('editMeta')) or {
+            'version':1, 'source':'server', 'baseline':'existing' if previous else 'new',
+            'count':0, 'issuedAt':iso(t), 'trackingStartedAt':iso(t), 'lastEditedAt':None,
+            'paymentChangeCount':0, 'lastPaymentChangedAt':None}
+        if previous and {k:v for k,v in previous.items() if k not in ignored} != {k:v for k,v in d.items() if k not in ignored}:
+            meta['count'] += 1
+            meta['lastEditedAt'] = iso(t)
+        if previous and previous.get('paidStatus','') != d.get('paidStatus',''):
+            meta['paymentChangeCount'] += 1
+            meta['lastPaymentChangedAt'] = iso(t)
+        d['editMeta'] = meta
         if is_new:
             invoices[(uid, target)] = {'data': d, 'rev': 1, 'deleted_at': None, 'updated_at': t, 'source': 'app'}
         else:
@@ -391,6 +413,8 @@ def rpc_save_invoice(uid, a):
         res = {'ok': True, 'id': target, 'rev': inv['rev'], 'updated_at': iso(t), 'is_new': is_new, 'forked': forked, 'state': quota_state(uid)}
         if is_new:
             quota_events[(uid, rid)] = {'invoice_id': pid, 'op': op, 'result': res, 'ent': ent_id}
+        res.update(record=copy.deepcopy(d), editMeta=copy.deepcopy(meta), request_rev=inv['rev'])
+        edit_requests[(uid,rid)] = {'args':copy.deepcopy(a),'result':copy.deepcopy(res)}
         if NET['fail_next_save_after_commit']:
             NET['fail_next_save_after_commit'] = False
             res['__drop'] = True
@@ -531,6 +555,8 @@ def rpc(name):
     if not uid:
         return err(401, 'PGRST301', 'JWT expired' if st == 'expired' else 'permission denied for function ' + name)
     a = request.get_json() or {}
+    if name == 'invoice_edit_tracking_status':
+        return jsonify({'ok':True,'version':1})
     if name == 'get_account':
         return jsonify(rpc_get_account(uid, a))
     if name == 'is_admin':

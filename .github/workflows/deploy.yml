@@ -25,7 +25,10 @@ jobs:
         with:
           node-version: '22'
       - name: Check storage, sync, totals and script syntax
-        run: node --test tests/regression.test.cjs
+        run: |
+          npm ci
+          npm test
+          npm run test:sql
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -38,6 +41,7 @@ jobs:
           python tests/run_ui_tests.py
           python tests/test_editor_ui.py
           python tests/test_responsive_ui.py
+          python tests/test_edit_history_ui.py
 
   deploy:
     needs: test

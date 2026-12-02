@@ -197,6 +197,7 @@
 
   var IS_APP = false;           // در admin.html نیست
   var account = null;
+  var editTracking = false;
   var settingsTimer = null;
   var flushing = false;
   var suppressSettings = false;
@@ -205,7 +206,7 @@
   var SYNC_KEYS = ['inv_companyName','inv_companyPhone','inv_companyAddress','inv_companyEconomicId','inv_companyNationalId','inv_companyPostalCode','inv_companyCardNumber','inv_companySheba','inv_companyBankName','inv_companyAccountHolder',
     'inv_logo','inv_alwaysShowIds','inv_alwaysShowCustIds','inv_design','inv_saved_palettes','inv_presets_base','inv_presets_removed','inv_categories_base','inv_categories_removed',
     'inv_job','inv_job_label','inv_app_title','inv_default_note','inv_default_reminder_months','inv_default_reminder_on','inv_show_vat_column','inv_show_unit_column','inv_show_row_total_column',
-    'inv_profiles','inv_last_number','inv_last_pf','inv_overdue_days','inv_reminder_lead_days','inv_custom_pdf_name_on'];
+    'inv_profiles','inv_last_number','inv_last_pf','inv_overdue_days','inv_reminder_lead_days','inv_custom_pdf_name_on','inv_show_edit_history'];
   var NUMERIC_MAX_KEYS = { inv_last_number:1, inv_last_pf:1 };
   var CACHE_KEYS = ['inv_records','inv_trash','inv_cloud_owner','inv_cloud_queue','inv_cloud_settings_rev','inv_cloud_settings_dirty','inv_cloud_first_link','inv_cloud_account','inv_sync_conflicts','inv_draft'];
 
@@ -304,7 +305,7 @@
   function readQueue(){ return readJSON('inv_cloud_queue', []); }
   function writeQueue(q){ if(q.length) LS.set('inv_cloud_queue', JSON.stringify(q)); else LS.del('inv_cloud_queue'); renderChip(); }
   function pendingIds(){ var o = {}; readQueue().forEach(function(op){ o[op.id] = true; }); return o; }
-  function stripMeta(rec){ var c = Object.assign({}, rec); delete c._rev; delete c.deletedAt; return c; }
+  function stripMeta(rec){ var c = Object.assign({}, rec); delete c._rev; delete c.deletedAt; delete c.editMeta; return c; }
   function refreshUI(){ if(window.__cloudRefreshUI) try{ window.__cloudRefreshUI(); }catch(e){} }
 
   var pullSequence = 0;
@@ -329,7 +330,7 @@
           serverIds[s.id] = s;
           var l = local[s.id];
           if(pend[s.id]) return;
-          if(!l || l._rev !== s.rev || (!!l.deletedAt) !== (!!s.deleted_at)) need.push(s.id);
+          if(!l || (editTracking && (!l.editMeta || l.editMeta.source !== 'server')) || l._rev !== s.rev || (!!l.deletedAt) !== (!!s.deleted_at)) need.push(s.id);
         });
         var chain = Promise.resolve([]);
         for(var i = 0; i < need.length; i += 40){
@@ -389,7 +390,7 @@
     }
     return attempt(0).then(function(res){
       if(!session || (session.user && session.user.id) !== owner) return { ok:false, error:'session_expired' };
-      if(res && res.ok){ account = Object.assign({}, account || {}, { state: res.state }); LS.set('inv_cloud_account', JSON.stringify(account)); renderChip(); }
+      if(res && res.ok){ if(res.editMeta && res.editMeta.source === 'server') editTracking = true; account = Object.assign({}, account || {}, { state: res.state }); LS.set('inv_cloud_account', JSON.stringify(account)); renderChip(); }
       return res;
     }).catch(function(e){ return { ok:false, error: (e && e.code) || 'unknown' }; });
   }
@@ -415,10 +416,18 @@
   function finishOperation(op, res){
     var q = readQueue().filter(function(x){ return x.token !== op.token; });
     if(res && res.ok && op.op === 'save' && res.id === op.id){
-      q.forEach(function(x){ if(x.id === op.id && x.op === 'save' && x.rev === op.rev) x.rev = res.rev; });
+      q.forEach(function(x){ if(x.id === op.id && x.op === 'save' && x.rev === op.rev && (!res.request_rev || res.request_rev === res.rev)) x.rev = res.rev; });
       ['inv_records','inv_trash'].forEach(function(key){
         var records = readJSON(key, []);
-        records.forEach(function(r){ if(r.id === op.id) r._rev = res.rev; });
+        records.forEach(function(r, i){
+          if(r.id !== op.id) return;
+          if(res.record && !q.some(function(next){ return next.id === op.id; })){
+            records[i] = Object.assign({}, res.record, { _rev:res.rev });
+            if(r.deletedAt) records[i].deletedAt = r.deletedAt;
+          } else {
+            r._rev = res.rev; if(res.editMeta) r.editMeta = res.editMeta;
+          }
+        });
         setRaw(key, JSON.stringify(records));
       });
     }
@@ -483,6 +492,7 @@
   //  ورود، حساب و مهاجرت
   // ============================================================================
   function wipeCache(){
+    editTracking = false;
     CACHE_KEYS.forEach(function(k){ LS.del(k); });
     SYNC_KEYS.forEach(function(k){ LS.del(k); });
     setRaw('inv_records', '[]'); setRaw('inv_trash', '[]');
@@ -518,12 +528,25 @@
       throw { code: (acc && acc.error) || 'unknown' };
     });
   }
+  function probeEditTracking(){
+    if(!session) return Promise.resolve(false);
+    var owner = session.user && session.user.id;
+    return rpc('invoice_edit_tracking_status').then(function(result){
+      if(!session || (session.user && session.user.id) !== owner) return false;
+      editTracking = !!(result && result.ok && result.version === 1);
+      refreshUI(); if(window.__cloudRefreshPreview) window.__cloudRefreshPreview();
+      return editTracking;
+    }).catch(function(error){
+      if(error && (error.status === 404 || error.code === 'PGRST202')) editTracking = false;
+      return editTracking;
+    });
+  }
   function afterLogin(){
     return loadAccount().then(function(acc){
       if(!acc.email_confirmed){ openAuth(errText('email_not_confirmed')); return; }
       registerDevice();
       if(syncOwnership(acc)) return;
-      return syncSettings(acc).then(function(){ return pull(); }).then(function(){
+      return probeEditTracking().then(function(){ return syncSettings(acc); }).then(function(){ return pull(); }).then(function(){
         flushQueue(); maybePromptMigration();
       });
     }).catch(function(e){
@@ -822,6 +845,7 @@
 
   window.Cloud = {
     active: function(){ return true; },
+    editTrackingEnabled: function(){ return editTracking; },
     loggedIn: function(){ return !!session; },
     verified: function(){ return !!(account && account.email_confirmed); },
     openAuth: openAuth, openAccount: openAccount, openMigration: openMigration, openPaywall: openPaywall,
@@ -848,7 +872,7 @@
     var nextId = next && next.user && next.user.id;
     if(oldId !== nextId){
       // Another tab switched accounts. Stop old requests writing into the new account's cache.
-      session = null; account = null; pullSequence++;
+      session = null; account = null; editTracking = false; pullSequence++;
       reloadSoon();
     } else session = next;
   }
