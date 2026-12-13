@@ -35,6 +35,10 @@ def bounds(page,selector='body'):
     return page.locator(selector).evaluate("""root=>{
       const bad=[...root.querySelectorAll('*')].filter(e=>{
         if(e.closest('#invoiceSheet,.table-scroll'))return false;
+        // Firefox may retain stale rectangles for the non-rendered content of
+        // closed details. Only its summary is visible and relevant to overflow.
+        const closed=e.closest('details:not([open])');
+        if(closed && e!==closed && !closed.querySelector('summary')?.contains(e))return false;
         const s=getComputedStyle(e),r=e.getBoundingClientRect();
         if(s.visibility==='hidden'||s.display==='none'||r.width===0||r.height===0)return false;
         return r.left < -2 || r.right > innerWidth+2;
@@ -67,6 +71,7 @@ def main_app(browser,engine):
         page.wait_for_function('!!window.InvoiceEditor')
         page.evaluate("document.querySelectorAll('.panel.collapsed').forEach(p=>togglePanel(p.id))")
         page.evaluate("r=>{InvoiceStorage.set('inv_records',JSON.stringify([r]));InvoiceEditor.load(r);window.__cloudRefreshUI();}",fixture())
+        page.evaluate('document.querySelectorAll("details").forEach(e=>e.open=true)')
         for width,height in SIZES:
             page.set_viewport_size({'width':width,'height':height});settle(page)
             for dark in [False,True]:
@@ -78,6 +83,11 @@ def main_app(browser,engine):
                 verify(label+' invoice',sheet['scroll']<=sheet['client']+2 and sheet['left']>=-2 and sheet['right']<=width+2,sheet)
         # All available invoice templates at narrow mobile, tablet and desktop widths.
         templates=page.locator('#templateGrid [data-template]').evaluate_all('nodes=>nodes.map(e=>e.dataset.template)')
+        for opened in [False,True]:
+            page.set_viewport_size({'width':667,'height':320})
+            page.evaluate('v=>document.querySelectorAll("details").forEach(e=>e.open=v)',opened);settle(page)
+            state=bounds(page)
+            verify(f'{engine}/{language}/old templates/{"open" if opened else "closed"}',state['scroll']<=667+2 and not state['bad'],state)
         page.locator('[data-opt="font"] [data-value="lg"]').evaluate('e=>e.click()')
         page.locator('#showRowTotalColumn').evaluate('e=>{e.checked=true;e.dispatchEvent(new Event("change",{bubbles:true}));}')
         for width in [320,768,1024,1440]:
