@@ -25,6 +25,7 @@ invoices = {}         # (uid, id) -> dict
 entitlements = []
 payments = []
 edit_requests = {}
+number_counters = {}
 quota_events = {}     # (uid, request_id) -> dict
 audit = []
 security = []
@@ -214,7 +215,7 @@ def m_config():
 @app.route('/mock/reset')
 def m_reset():
     with G:
-        for d in (users, by_id, access, refresh, profiles, invoices, quota_events, devices, edit_requests):
+        for d in (users, by_id, access, refresh, profiles, invoices, quota_events, devices, edit_requests, number_counters):
             d.clear()
         for l in (entitlements, payments, audit, security):
             l.clear()
@@ -222,6 +223,7 @@ def m_reset():
         EXPIRED_ACCESS.clear()
         SETTINGS.update({'free_invoice_limit': 5, 'max_import_total': 200, 'max_devices': 0})
         SAVE_DELAY['s'] = 0
+        SETTINGS['server_numbering'] = False
     return jsonify({'ok': True})
 
 
@@ -391,6 +393,12 @@ def rpc_save_invoice(uid, a):
                     return fail('quota_exceeded', state=quota_state(uid))
         d = clean(data)
         d['id'] = target
+        if SETTINGS.get('server_numbering') and (is_new or ex['data'].get('docType','invoice') != d.get('docType','invoice')):
+            kind = d.get('docType','invoice')
+            existing_numbers = [int(str(v['data'].get('invNumber',''))) for (owner,_),v in invoices.items()
+                                if owner == uid and v['data'].get('docType','invoice') == kind and str(v['data'].get('invNumber','')).isdigit()]
+            number_counters[(uid,kind)] = max(number_counters.get((uid,kind),1000 if kind == 'invoice' else 0),max(existing_numbers,default=0))+1
+            d['invNumber'] = str(number_counters[(uid,kind)])
         t = now()
         previous = None if is_new else ex['data']
         ignored = {'id','savedAt','updatedAt','_rev','deletedAt','editMeta','paidStatus','paidAt','nextServiceDate','nextServiceTs','serviceReminderEnabled','serviceReminderMonths','brandFree','schemaVersion','taxCalculationVersion'}
@@ -414,6 +422,8 @@ def rpc_save_invoice(uid, a):
         if is_new:
             quota_events[(uid, rid)] = {'invoice_id': pid, 'op': op, 'result': res, 'ent': ent_id}
         res.update(record=copy.deepcopy(d), editMeta=copy.deepcopy(meta), request_rev=inv['rev'])
+        if SETTINGS.get('server_numbering'):
+            res['numberingVersion'] = 1
         edit_requests[(uid,rid)] = {'args':copy.deepcopy(a),'result':copy.deepcopy(res)}
         if NET['fail_next_save_after_commit']:
             NET['fail_next_save_after_commit'] = False
@@ -555,6 +565,8 @@ def rpc(name):
     if not uid:
         return err(401, 'PGRST301', 'JWT expired' if st == 'expired' else 'permission denied for function ' + name)
     a = request.get_json() or {}
+    if name == 'invoice_numbering_status':
+        return jsonify({'ok':bool(SETTINGS.get('server_numbering')),'version':1})
     if name == 'invoice_edit_tracking_status':
         return jsonify({'ok':True,'version':1})
     if name == 'get_account':
@@ -596,6 +608,11 @@ def m_fail_next():
     NET['fail_next_save_after_commit'] = True
     return jsonify({'ok': True})
 
+
+@app.route('/mock/enable_numbering')
+def enable_numbering():
+    SETTINGS['server_numbering'] = True
+    return jsonify({'ok':True})
 
 if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8790

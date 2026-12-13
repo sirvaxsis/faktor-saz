@@ -60,6 +60,14 @@ def start_servers():
     tmp = tempfile.mkdtemp(prefix='cloudsite_')
     dst = os.path.join(tmp, 'site')
     shutil.copytree(SITE, dst)
+    # Service-worker font requests bypass page.route. Remove CDN links from the
+    # temporary test copy so reload/offline checks cannot hang on external fonts.
+    for filename in ('index.html','admin.html'):
+        html_path = os.path.join(dst, filename)
+        with open(html_path, encoding='utf-8') as f:
+            html = re.sub(r'<link\b[^>]*(?:fonts\.googleapis\.com|fonts\.gstatic\.com)[^>]*>', '', f.read(), flags=re.I)
+        with open(html_path, 'w', encoding='utf-8') as f:
+            f.write(html)
     with open(os.path.join(dst, 'cloud-config.js'), 'w') as f:
         f.write("window.CLOUD_CONFIG = { supabaseUrl: '%s', anonKey: '%s', siteUrl: '', captcha: {provider:'',siteKey:''}, requireLoginOnStart: true };" % (MOCK_URL, ANON))
     p1 = subprocess.Popen([sys.executable, os.path.join(HERE, 'mock_supabase.py'), str(MOCK)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

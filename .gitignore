@@ -6,3 +6,4 @@ tests/RESPONSIVE_RESULTS.json
 tests/mobile-company-preview.png
 tests/mobile-actions-preview.png
 node_modules/
+supabase/.temp/

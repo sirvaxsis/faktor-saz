@@ -53,6 +53,9 @@
       device_not_registered: T('این دستگاه برای حساب ثبت نشده است.', 'This device is not registered for the account.'),
       import_limit:       T('تعداد فاکتورهای قابل انتقال از حد مجاز بیشتر است.', 'Too many invoices to import.'),
       bad_data:           T('اطلاعات ارسالی معتبر نیست.', 'Invalid data.'),
+      duplicate_invoice_number: T('شمارهٔ یکی از اسناد فایل پشتیبان قبلاً استفاده شده است. انتقال انجام نشد؛ فایل و اطلاعات قبلی محفوظ‌اند.', 'An imported document number is already in use. Nothing was imported; your backup and existing records are safe.'),
+      invoice_number_locked: T('شمارهٔ فاکتور ثبت‌شده ثابت است. برای صدور سند جدید از «فاکتور جدید» استفاده کنید.', 'An issued number cannot be changed. Use New invoice to issue another document.'),
+      invoice_number_limit: T('محدودهٔ شماره‌گذاری تکمیل شده است؛ با پشتیبانی تماس بگیرید.', 'The numbering range is exhausted; contact support.'),
       forbidden:          T('دسترسی مجاز نیست.', 'Forbidden.')
     };
     return m[code] || T('خطای ناشناخته از سرور (' + code + ')؛ دوباره تلاش کنید.', 'Unexpected server error (' + code + '); try again.');
@@ -198,6 +201,7 @@
   var IS_APP = false;           // در admin.html نیست
   var account = null;
   var editTracking = false;
+  var serverNumbering = false;
   var settingsTimer = null;
   var flushing = false;
   var suppressSettings = false;
@@ -390,7 +394,7 @@
     }
     return attempt(0).then(function(res){
       if(!session || (session.user && session.user.id) !== owner) return { ok:false, error:'session_expired' };
-      if(res && res.ok){ if(res.editMeta && res.editMeta.source === 'server') editTracking = true; account = Object.assign({}, account || {}, { state: res.state }); LS.set('inv_cloud_account', JSON.stringify(account)); renderChip(); }
+      if(res && res.ok){ if(res.numberingVersion === 1) serverNumbering = true; if(res.editMeta && res.editMeta.source === 'server') editTracking = true; account = Object.assign({}, account || {}, { state: res.state }); LS.set('inv_cloud_account', JSON.stringify(account)); renderChip(); }
       return res;
     }).catch(function(e){ return { ok:false, error: (e && e.code) || 'unknown' }; });
   }
@@ -493,6 +497,7 @@
   // ============================================================================
   function wipeCache(){
     editTracking = false;
+    serverNumbering = false;
     CACHE_KEYS.forEach(function(k){ LS.del(k); });
     SYNC_KEYS.forEach(function(k){ LS.del(k); });
     setRaw('inv_records', '[]'); setRaw('inv_trash', '[]');
@@ -541,12 +546,25 @@
       return editTracking;
     });
   }
+  function probeNumbering(){
+    if(!session) return Promise.resolve(false);
+    var owner = session.user && session.user.id;
+    return rpc('invoice_numbering_status').then(function(result){
+      if(!session || (session.user && session.user.id) !== owner) return false;
+      serverNumbering = !!(result && result.ok && result.version === 1);
+      refreshUI();
+      return serverNumbering;
+    }).catch(function(error){
+      if(error && (error.status === 404 || error.code === 'PGRST202')) serverNumbering = false;
+      return serverNumbering;
+    });
+  }
   function afterLogin(){
     return loadAccount().then(function(acc){
       if(!acc.email_confirmed){ openAuth(errText('email_not_confirmed')); return; }
       registerDevice();
       if(syncOwnership(acc)) return;
-      return probeEditTracking().then(function(){ return syncSettings(acc); }).then(function(){ return pull(); }).then(function(){
+      return Promise.all([probeEditTracking(),probeNumbering()]).then(function(){ return syncSettings(acc); }).then(function(){ return pull(); }).then(function(){
         flushQueue(); maybePromptMigration();
       });
     }).catch(function(e){
@@ -846,6 +864,7 @@
   window.Cloud = {
     active: function(){ return true; },
     editTrackingEnabled: function(){ return editTracking; },
+    numberingEnabled: function(){ return serverNumbering; },
     loggedIn: function(){ return !!session; },
     verified: function(){ return !!(account && account.email_confirmed); },
     openAuth: openAuth, openAccount: openAccount, openMigration: openMigration, openPaywall: openPaywall,
@@ -872,7 +891,7 @@
     var nextId = next && next.user && next.user.id;
     if(oldId !== nextId){
       // Another tab switched accounts. Stop old requests writing into the new account's cache.
-      session = null; account = null; editTracking = false; pullSequence++;
+      session = null; account = null; editTracking = false; serverNumbering = false; pullSequence++;
       reloadSoon();
     } else session = next;
   }

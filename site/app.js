@@ -1714,6 +1714,16 @@
   function renderInvNumberHint(){
     const hintEl = el('invNumberHint');
     if(!hintEl) return;
+    const numberedByServer = !!(window.Cloud && Cloud.numberingEnabled && Cloud.numberingEnabled());
+    el('invNumber').readOnly = numberedByServer;
+    el('invNumber').setAttribute('aria-describedby','invNumberHint');
+    if(numberedByServer){
+      hintEl.style.color = '';
+      hintEl.textContent = editingRecordId
+        ? JX('شمارهٔ ثبت‌شده ثابت است؛ برای سند جدید «فاکتور جدید» را بزنید.', 'This issued number is fixed. Use New invoice for another document.')
+        : JX('شمارهٔ نمایش‌داده‌شده موقت است؛ شمارهٔ یکتا هنگام ثبت توسط سرور تعیین می‌شود.', 'This is a provisional number. The server assigns a unique number when saved.');
+      return;
+    }
     const currentDigits = normalizeDigits(el('invNumber').value);
     if(currentDigits){
       const dtNow = el('docType').value === 'proforma' ? 'proforma' : 'invoice';

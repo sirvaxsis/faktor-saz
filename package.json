@@ -3,9 +3,11 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/regression.test.cjs tests/edit-history.test.cjs",
-    "test:sql": "node --test tests/edit-history-sql.test.cjs"
+    "test:sql": "node --test tests/edit-history-sql.test.cjs",
+    "test:postgres": "node --test tests/numbering-postgres.test.cjs"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.6.1"
+    "@electric-sql/pglite": "0.6.1",
+    "pg": "8.23.1"
   }
 }
