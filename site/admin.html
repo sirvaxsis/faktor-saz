@@ -28,6 +28,21 @@
   .pill{ display:inline-block; padding:1px 9px; border-radius:100px; font-size:11.5px; background:#eee; }
   .pill.g{ background:#e6f4ea; color:#1a7f37; } .pill.r{ background:#fdecea; color:#b3261e; } .pill.y{ background:#fff4e5; color:#7a4a00; }
   .ltr{ direction:ltr; text-align:left; }
+  .wrap,.card,.row,.row > *{ min-width:0; }
+  .card h2,.card .small,code,#who{ overflow-wrap:anywhere; }
+  .row{ grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr)); }
+  .admin-toolbar{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; }
+  #who{ flex:1 1 180px; min-width:0; }
+  .table-scroll{ min-width:0; max-width:100%; overflow:auto; overscroll-behavior-x:contain; }
+  .table-scroll:focus-visible{ outline:2px solid #155e75; outline-offset:2px; }
+  .table-scroll table{ min-width:560px; table-layout:fixed; }
+  .table-scroll th,.table-scroll td{ overflow-wrap:anywhere; }
+  @media(max-width:600px){
+    body{ padding:10px; }
+    .card{ padding:12px; }
+    input,select,textarea{ font-size:16px; min-height:44px; min-width:0; }
+    button,button.sm{ min-height:44px; white-space:normal; }
+  }
 </style>
 </head>
 <body>
@@ -43,7 +58,7 @@
 
   <div id="app" style="display:none; flex-direction:column; gap:12px;">
     <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h2>جست‌وجوی کاربر</h2><span class="small" id="who"></span><button class="ghost sm" id="logoutBtn">خروج</button></div>
+      <div class="admin-toolbar"><h2>جست‌وجوی کاربر</h2><span class="small" id="who"></span><button class="ghost sm" id="logoutBtn">خروج</button></div>
       <div class="row"><input id="q" class="ltr" placeholder="ایمیل (حداقل ۳ حرف) یا شناسهٔ حساب (UUID)"><button id="findBtn">جست‌وجو</button></div>
       <div id="results"></div>
     </div>
@@ -70,6 +85,15 @@
     return C.errText(e && e.code) + ' [' + m + ']';
   }
   function show(msgEl, text, cls){ msgEl.textContent = text || ''; msgEl.className = 'small ' + (cls || ''); }
+  function fitTables(root){
+    root.querySelectorAll('table').forEach(function(table){
+      var scroll=document.createElement('div'); scroll.className='table-scroll';
+      scroll.setAttribute('role','region'); scroll.tabIndex=0;
+      var heading=table.closest('.card'); heading=heading && heading.querySelector('h2');
+      scroll.setAttribute('aria-label',(heading ? heading.textContent : 'نتایج جست‌وجو')+'؛ جدول قابل پیمایش');
+      table.parentNode.insertBefore(scroll,table); scroll.appendChild(table);
+    });
+  }
 
   function boot(){
     var s = C.session();
@@ -92,6 +116,7 @@
       if(!rows || !rows.length){ $('results').textContent = 'کاربری پیدا نشد.'; return; }
       $('results').innerHTML = '<table><tr><th>ایمیل</th><th>ثبت‌نام</th><th>ایمیل تأیید؟</th><th>وضعیت</th><th></th></tr>' + rows.map(function(r){
         return '<tr><td class="ltr">' + esc(r.email) + '</td><td>' + fmt(r.created_at) + '</td><td>' + (r.email_confirmed ? '✔' : '✘') + '</td><td>' + (r.blocked ? '<span class="pill r">مسدود</span>' : '') + ' رایگان مصرف‌شده: ' + (r.free_used || 0) + '</td><td><button class="sm" data-open="' + esc(r.id) + '">باز کردن</button></td></tr>'; }).join('') + '</table>';
+      fitTables($('results'));
     }).catch(function(e){ $('results').innerHTML = '<span class="err">' + esc(errMsg(e)) + '</span>'; });
   };
   $('results').addEventListener('click', function(e){ var b = e.target.closest('[data-open]'); if(b) open(b.getAttribute('data-open')); });
@@ -135,6 +160,7 @@
       '<div class="card"><h2>مصرف سهمیه (۲۰ مورد آخر)</h2><table><tr><th>زمان</th><th>نوع</th><th>فاکتور</th></tr>' + (qe || '<tr><td colspan="3" class="small">—</td></tr>') + '</table></div>' +
       '<div class="card"><h2>رویدادهای امنیتی</h2><table><tr><th>زمان</th><th>نوع</th><th>جزئیات</th></tr>' + (se || '<tr><td colspan="3" class="small">—</td></tr>') + '</table></div>' +
       '<div class="card"><h2>سابقهٔ عملیات مدیریتی</h2><table><tr><th>زمان</th><th>عملیات</th><th>جزئیات</th><th>دلیل</th></tr>' + (au || '<tr><td colspan="4" class="small">—</td></tr>') + '</table></div>';
+    fitTables($('detail'));
   }
 
   $('detail').addEventListener('click', function(e){

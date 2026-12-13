@@ -1201,6 +1201,10 @@
     const showUnit = el('showUnitColumn').checked;
     const showRowTotal = el('showRowTotalColumn').checked;
     const showWarranty = t.items.some(it => it.warranty);
+    // Distribute the complete set of visible columns within the page width.
+    // Fixed pixel widths used to add up to more than a narrow invoice could hold.
+    const columnTotal = 4 + 30 + 7 + (showUnit?7:0) + 14 + 14 + (showVat?12:0) + (showRowTotal?14:0) + (showWarranty?10:0);
+    const columnWidth = weight => (100 * weight / columnTotal).toFixed(4) + '%';
     const isPf = el('docType').value === 'proforma';
     const pfDays = Math.max(0, Number(el('proformaDays').value) || 0);
     const extraHtml = readCustomFields().map(x => '<div><div class="lbl">' + escapeHtml((LANG === 'en' && x.label_en) ? x.label_en : x.label) + '</div><div class="val" dir="auto">' + escapeHtml(x.value) + '</div></div>').join('');
@@ -1286,15 +1290,15 @@
       <table class="inv-table">
         <thead>
           <tr>
-            <th style="width:32px;">ردیف</th>
-            <th>شرح کالا / خدمات</th>
-            <th style="width:54px;">تعداد / مقدار</th>
-            ${showUnit ? '<th style="width:60px;">واحد</th>' : ''}
-            <th style="width:105px;">مبلغ واحد (ریال)</th>
-            <th style="width:110px;">قیمت کل (ریال)</th>
-            ${showVat ? '<th style="width:110px;">ارزش افزوده (ریال)</th>' : ''}
-            ${showRowTotal ? '<th style="width:110px;">جمع کل ردیف (ریال)</th>' : ''}
-            ${showWarranty ? '<th style="width:80px;">گارانتی</th>' : ''}
+            <th style="width:${columnWidth(4)};">ردیف</th>
+            <th style="width:${columnWidth(30)};">شرح کالا / خدمات</th>
+            <th style="width:${columnWidth(7)};">تعداد / مقدار</th>
+            ${showUnit ? `<th style="width:${columnWidth(7)};">واحد</th>` : ''}
+            <th style="width:${columnWidth(14)};">مبلغ واحد (ریال)</th>
+            <th style="width:${columnWidth(14)};">قیمت کل (ریال)</th>
+            ${showVat ? `<th style="width:${columnWidth(12)};">ارزش افزوده (ریال)</th>` : ''}
+            ${showRowTotal ? `<th style="width:${columnWidth(14)};">جمع کل ردیف (ریال)</th>` : ''}
+            ${showWarranty ? `<th style="width:${columnWidth(10)};">گارانتی</th>` : ''}
           </tr>
         </thead>
         <tbody>${rows}</tbody>
@@ -2664,6 +2668,15 @@
     sheet.style.setProperty('--screen-scale', avail < DESIGN_W ? (avail / DESIGN_W).toFixed(4) : '1');
   }
   window.addEventListener('resize', fitSheetToScreen);
+  if(window.ResizeObserver){
+    let lastPreviewWidth = -1;
+    new ResizeObserver(entries => {
+      const width = entries[0].contentRect.width;
+      if(Math.abs(width - lastPreviewWidth) < 0.5) return;
+      lastPreviewWidth = width;
+      requestAnimationFrame(fitSheetToScreen);
+    }).observe(el('invoiceSheet').parentElement);
+  }
   window.addEventListener('orientationchange', () => setTimeout(fitSheetToScreen, 200));
   el('langToggle').addEventListener('click', () => setTimeout(fitSheetToScreen, 0));
   fitSheetToScreen();

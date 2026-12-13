@@ -3,6 +3,7 @@ tests/RESULTS.json
 tests/EDITOR_RESULTS.json
 tests/startup-preview.png
 tests/RESPONSIVE_RESULTS.json
+tests/LAYOUT_MATRIX_RESULTS.json
 tests/mobile-company-preview.png
 tests/mobile-actions-preview.png
 node_modules/

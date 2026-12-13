@@ -62,6 +62,7 @@ def run(browser):
                 page.locator('.sticky-actions').screenshot(path=str(Path(__file__).parent/'mobile-actions-preview.png'))
             page.evaluate("document.getElementById('shareOverlay').classList.add('open')")
             page.set_viewport_size({'width':width,'height':460})
+            page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
             dialog = page.locator('#shareOverlay .lic-card').evaluate("node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,view:innerWidth,scroll:node.scrollHeight,client:node.clientHeight}}")
             verify(f'{language}/{width}: dialog fits a short viewport and scrolls internally', dialog['left']>=0 and dialog['right']<=width+1 and dialog['top']>=0 and dialog['bottom']<=460 and dialog['scroll']>=dialog['client'], dialog)
             verify(f'{language}/{width}: no JavaScript layout errors', not page._errors, page._errors)

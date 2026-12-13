@@ -50,7 +50,7 @@ jobs:
       - name: Install browser test dependencies
         run: |
           python -m pip install -r tests/requirements.txt
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium firefox webkit
       - name: Check account flows, editor, PDF and offline startup
         run: |
           python tests/run_ui_tests.py
@@ -58,6 +58,10 @@ jobs:
           python tests/test_responsive_ui.py
           python tests/test_edit_history_ui.py
           python tests/test_numbering_theme_ui.py
+      - name: Check responsive layouts across Chromium, Firefox and WebKit
+        env:
+          LAYOUT_ENGINES: chromium,firefox,webkit
+        run: python tests/test_layout_matrix.py
 
   deploy:
     needs: test
