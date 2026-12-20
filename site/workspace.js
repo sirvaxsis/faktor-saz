@@ -12,6 +12,33 @@
   if (!nav || !home) return;
   let active = 'editor';
   function en(){ return document.documentElement.lang === 'en'; }
+  const dateNode = document.getElementById('todayDate');
+  const clockNode = document.getElementById('todayClock');
+  const gregorianNode = document.getElementById('todayGregorian');
+  const calendarToggle = document.getElementById('todayCalendarToggle');
+  let showGregorian = InvoiceStorage.get('inv_today_gregorian') === '1';
+  let displayedMinute = -1;
+  function updateToday(){
+    const now = new Date();
+    displayedMinute = Math.floor(now.getTime()/60000);
+    const locale = en() ? 'en-GB' : 'fa-IR';
+    const dateOptions = {weekday:'long',year:'numeric',month:'long',day:'numeric'};
+    dateNode.textContent = new Intl.DateTimeFormat(locale,{...dateOptions,calendar:'persian'}).format(now);
+    clockNode.textContent = new Intl.DateTimeFormat(locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);
+    gregorianNode.textContent = new Intl.DateTimeFormat(locale,{...dateOptions,calendar:'gregory'}).format(now);
+    for(const node of [dateNode,clockNode,gregorianNode]) node.dateTime=now.toISOString();
+    gregorianNode.hidden = !showGregorian;
+    calendarToggle.textContent = en() ? 'Gregorian' : 'میلادی';
+    calendarToggle.setAttribute('aria-pressed',String(showGregorian));
+  }
+  calendarToggle.addEventListener('click',()=>{
+    showGregorian=!showGregorian;
+    InvoiceStorage.set('inv_today_gregorian',showGregorian?'1':'0');
+    updateToday();
+  });
+  updateToday();
+  setInterval(()=>{if(!document.hidden && Math.floor(Date.now()/60000)!==displayedMinute) updateToday();},1000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden) updateToday();});
   function title(key){ return labels[key][en()?1:0]; }
   function icon(key){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[key]+'"/></svg>'; }
   function render(){
@@ -41,7 +68,7 @@
     const button=event.target.closest('[data-page]');
     if(button && (nav.contains(button)||home.contains(button))) show(button.dataset.page);
   });
-  document.getElementById('langToggle').addEventListener('click',()=>setTimeout(render,0));
+  document.getElementById('langToggle').addEventListener('click',()=>setTimeout(()=>{render();updateToday();},0));
   window.InvoiceWorkspace={show,refresh,get page(){return active;}};
   // Preserve the draft/editor entry point; expose the dashboard through Home.
   render();
