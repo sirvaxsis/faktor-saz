@@ -933,5 +933,7 @@
     setInterval(function(){ if(session && !document.hidden && navigator.onLine !== false){ loadAccount().then(function(){ return pull(); }).then(flushQueue).catch(function(){}); } }, 300000);
     if(hashResult && hashResult.type && hashResult.type !== 'recovery' && session){ toast(T('ایمیل شما تأیید شد.', 'Your email is confirmed.')); }
   }
-  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+  // Deferred scripts run while readyState is interactive, before later deferred
+  // scripts have initialized the job chooser and editor.
+  if(document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', boot, {once:true}); else boot();
 })();
