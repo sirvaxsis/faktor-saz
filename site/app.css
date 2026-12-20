@@ -1399,3 +1399,13 @@
 @media screen and (max-width:480px){
   .layout,.records-wrap{ padding-left:max(12px,var(--safe-left)); padding-right:max(12px,var(--safe-right)); }
 }
+.workspace-nav{display:flex;gap:6px;max-width:1360px;margin:12px auto;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px;justify-content:center;position:relative;z-index:20}
+.workspace-nav button,.workspace-grid button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid transparent;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;cursor:pointer;flex:1;min-width:0}
+.workspace-nav svg,.workspace-grid svg{width:24px;height:24px;flex-shrink:0}.workspace-nav button[aria-current=page]{background:var(--accent-soft);color:var(--accent)}
+.workspace-home{max-width:1360px;margin:16px auto;padding:20px}.workspace-home[hidden],.workspace-inactive{display:none!important}.workspace-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px}.workspace-grid button{min-height:100px;border-color:var(--line);flex-direction:column}
+body[data-workspace=home] .layout,body[data-workspace=records] .layout,body[data-workspace=reports] .layout{display:none}body[data-workspace=settings] .preview-col,body[data-workspace=settings] .sticky-actions,body[data-workspace=settings] #editingBanner,body[data-workspace=settings] #invoiceHistory{display:none!important}body[data-workspace=settings] .layout{grid-template-columns:minmax(0,800px);justify-content:center}
+.sync-status{font-size:11px;color:var(--muted);overflow-wrap:anywhere}.record-filters{margin-block:8px}.record-filters select{max-width:100%}
+@media screen and (max-width:980px){.workspace-nav{position:fixed;inset:auto 0 0;margin:0;border-radius:14px 14px 0 0;padding:6px max(6px,var(--safe-right)) max(8px,var(--safe-bottom)) max(6px,var(--safe-left));z-index:9980}.workspace-nav button{flex-direction:column;gap:2px;font-size:11px;min-height:48px}.workspace-nav svg{width:21px;height:21px}body{padding-bottom:85px}.keyboard-open .workspace-nav{display:none}.workspace-home{padding:14px}}
+@media screen and (max-height:420px){.workspace-nav{position:static}body{padding-bottom:0}}
+@media print{.workspace-nav,.workspace-home{display:none!important}body[data-workspace] .layout{display:block!important}body[data-workspace] .preview-col{display:block!important}}
+@media(prefers-reduced-motion:no-preference){.workspace-nav button,.workspace-grid button{transition:background-color .15s,color .15s,border-color .15s}.workspace-grid button:hover{border-color:var(--accent);background:var(--accent-soft)}}

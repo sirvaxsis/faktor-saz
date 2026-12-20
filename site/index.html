@@ -8,13 +8,13 @@
 <script src="license-config.js"></script>
 <script src="cloud-config.js"></script>
 <script src="storage.js"></script>
-<script src="invoice-core.js"></script>
-<script src="documents.js"></script>
-<script src="edit-history.js"></script>
-<script src="drafts.js"></script>
 <script src="startup.js"></script>
-<script src="responsive.js"></script>
-<script src="cloud.js"></script>
+<script src="invoice-core.js" defer></script>
+<script src="documents.js" defer></script>
+<script src="edit-history.js" defer></script>
+<script src="drafts.js" defer></script>
+<script src="responsive.js" defer></script>
+<script src="cloud.js" defer></script>
 <meta name="theme-color" content="#06191e">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -106,6 +106,8 @@
   </div>
 
   <div class="app-head" id="appHead"><div class="app-head-title" id="appHeadTitle"></div><div class="app-head-sub" id="appHeadSub"></div></div>
+  <nav id="workspaceNav" class="workspace-nav" aria-label="Navigation"></nav>
+  <section id="workspaceHome" class="workspace-home" hidden></section>
 
   <div class="layout">
     <!-- ============ FORM COLUMN ============ -->
@@ -156,7 +158,8 @@
       <div class="panel collapsed" id="panelBackup">
         <h2 role="button" tabindex="0" aria-controls="panelBackupBody" onclick="togglePanel('panelBackup')">💾 پشتیبان‌گیری و بازیابی <span class="arrow">▾</span></h2>
         <div class="panel-body">
-          <div class="hint">همه‌ی اطلاعات این ابزار (فاکتورهای ثبت‌شده، تنظیمات شرکت، لوگو، لیست پیشنهادی اقلام) فقط روی همین مرورگر ذخیره می‌شود. اگر کش مرورگر پاک شود، دستگاه یا مرورگر عوض شود، همه چیز از دست می‌رود. برای جلوگیری از این اتفاق، هر چند وقت یک‌بار یک فایل پشتیبان دانلود کنید.</div>
+          <div class="hint" id="backupStatus"></div>
+          <div class="hint">برای نگهداری یک نسخه مستقل از فاکتورها و تنظیمات، مرتب فایل پشتیبان دانلود کنید.</div>
           <div class="action-btns">
             <button type="button" class="btn outline" id="downloadBackupBtn">📥 دانلود پشتیبان</button>
             <button type="button" class="btn outline" id="restoreBackupBtn">📤 بازیابی از فایل</button>
@@ -728,6 +731,12 @@
           <input type="text" id="recordSearch" placeholder="مثلاً: 1002 یا احمدی یا 0912... یا 5000000">
         </div>
         <div class="action-btns" style="margin-bottom:8px;"><button type="button" class="btn outline sm" id="exportExcelBtn" style="flex:none;">📊 خروجی اکسل</button></div>
+        <div class="record-filters row2">
+          <label class="field">نوع سند / Document<select id="recordTypeFilter"><option value="">همه / All</option><option value="invoice">فاکتور / Invoice</option><option value="proforma">پیش‌فاکتور / Proforma</option></select></label>
+          <label class="field">پرداخت / Payment<select id="recordPaymentFilter"><option value="">همه / All</option><option value="paid">پرداخت‌شده / Paid</option><option value="unpaid">پرداخت‌نشده / Unpaid</option><option value="pending">در انتظار / Pending</option></select></label>
+          <label class="field">حداقل مبلغ / Min amount<input id="recordMinAmount" type="number" min="0" inputmode="numeric"></label>
+          <label class="field">حداکثر مبلغ / Max amount<input id="recordMaxAmount" type="number" min="0" inputmode="numeric"></label>
+        </div>
         <div class="hint" style="margin-bottom:8px;">خروجی اکسل، همان فاکتورهایی را می‌گیرد که الان در لیست پایین می‌بینید (با جستجو و فیلتر دسته‌بندی). بدون جستجو و فیلتر، همهٔ فاکتورها. در فایل دو برگه هست: «فاکتورها» و «اقلام».</div>
         <div id="recordsList" class="records-list"></div>
         <div class="hint" id="recordsEmptyHint">هنوز فاکتوری ثبت نشده است. بعد از گرفتن خروجی PDF از یک فاکتور، اینجا ثبت می‌شود.</div>
@@ -747,5 +756,6 @@
   </div>
 
 <script src="app.js" defer></script>
+<script src="workspace.js" defer></script>
 </body>
 </html>

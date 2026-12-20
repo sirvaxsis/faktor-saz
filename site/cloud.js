@@ -309,6 +309,12 @@
   function readQueue(){ return readJSON('inv_cloud_queue', []); }
   function writeQueue(q){ if(q.length) LS.set('inv_cloud_queue', JSON.stringify(q)); else LS.del('inv_cloud_queue'); renderChip(); }
   function pendingIds(){ var o = {}; readQueue().forEach(function(op){ o[op.id] = true; }); return o; }
+  function recordSyncStatus(record){
+    if(readQueue().some(op=>op.id===record.id)) return T('منتظر همگام‌سازی','Pending sync');
+    if(readJSON('inv_sync_conflicts',[]).some(c=>c.operation && c.operation.id===record.id)) return T('نیازمند رسیدگی','Needs attention');
+    if(Number.isInteger(record._rev)) return T('ثبت روی سرور','Saved on server');
+    return T('روی دستگاه','On device');
+  }
   function stripMeta(rec){ var c = Object.assign({}, rec); delete c._rev; delete c.deletedAt; delete c.editMeta; return c; }
   function refreshUI(){ if(window.__cloudRefreshUI) try{ window.__cloudRefreshUI(); }catch(e){} }
 
@@ -645,6 +651,9 @@
   }
   function renderChip(){
     if(!chip) return;
+    var statusNodes = document.querySelectorAll ? document.querySelectorAll('[data-sync-id]') : [];
+    var cachedRecords = new Map(readJSON('inv_records',[]).map(r=>[r.id,r]));
+    statusNodes.forEach(node=>{ var record=cachedRecords.get(node.dataset.syncId); if(record) node.textContent=recordSyncStatus(record); });
     var q = readQueue().length;
     var conflicts = readJSON('inv_sync_conflicts', []).length;
     if(!session){ chip.innerHTML = '<span>☁️</span><span class="cb-pill cb-plan">' + esc(T('ورود / ثبت‌نام', 'Sign in / Sign up')) + '</span>'; chip.className = 'cloud-bar warn'; return; }
@@ -661,6 +670,7 @@
       }
     }
     if(q) html += '<span class="cb-pill">⏳ ' + q + '</span>';
+    if(navigator.onLine === false) html += '<span class="cb-pill">' + esc(T('آفلاین','Offline')) + '</span>';
     chip.innerHTML = html;
     chip.className = 'cloud-bar' + (low ? ' warn' : (st && st.paid ? ' ok' : ''));
   }
@@ -865,6 +875,7 @@
     active: function(){ return true; },
     editTrackingEnabled: function(){ return editTracking; },
     numberingEnabled: function(){ return serverNumbering; },
+    recordSyncStatus: recordSyncStatus,
     loggedIn: function(){ return !!session; },
     verified: function(){ return !!(account && account.email_confirmed); },
     openAuth: openAuth, openAccount: openAccount, openMigration: openMigration, openPaywall: openPaywall,
@@ -916,9 +927,10 @@
     else if(hashResult && hashResult.type === 'recovery'){ openRecovery(); }
     else if(session){ afterLogin(); }
     else if(CFG.requireLoginOnStart){ whenJobChosen(function(){ if(!session) openAuth(); }); }
-    window.addEventListener('online', function(){ if(session){ flushQueue(); afterLogin(); } });
+    window.addEventListener('online', function(){ renderChip(); if(session){ flushQueue(); afterLogin(); } });
+    window.addEventListener('offline', renderChip);
     document.addEventListener('visibilitychange', function(){ if(!document.hidden && session && account && Date.now() - (Cloud._t || 0) > 120000){ Cloud._t = Date.now(); loadAccount().then(function(){ return pull(); }).catch(function(){}); } });
-    setInterval(function(){ if(session && !document.hidden){ loadAccount().then(function(){ return pull(); }).then(flushQueue).catch(function(){}); } }, 300000);
+    setInterval(function(){ if(session && !document.hidden && navigator.onLine !== false){ loadAccount().then(function(){ return pull(); }).then(flushQueue).catch(function(){}); } }, 300000);
     if(hashResult && hashResult.type && hashResult.type !== 'recovery' && session){ toast(T('ایمیل شما تأیید شد.', 'Your email is confirmed.')); }
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

@@ -81,6 +81,18 @@ def run(browser):
     if os.environ.get('THEME_SCREENSHOT_DIR'):
         second.screenshot(path=str(Path(os.environ['THEME_SCREENSHOT_DIR'])/'theme-mobile.png'))
     check('N13 no JavaScript errors',not page._errors and not second._errors,str(page._errors+second._errors))
+    second.locator('#workspaceNav [data-page="home"]').click()
+    check('Workspace home is visible',second.locator('#workspaceHome').is_visible())
+    second.locator('#workspaceHome [data-page="settings"]').click()
+    check('Settings separated from document form',second.locator('#panelDesign').is_visible() and not second.locator('#panelItems').is_visible())
+    second.locator('#workspaceNav [data-page="records"]').click()
+    second.locator('#recordPaymentFilter').select_option('paid')
+    check('Payment filter shows only paid invoices',second.locator('#recordsList .record-card').count()==1)
+    second.locator('#recordMinAmount').fill('999999999')
+    check('Combined amount filter excludes smaller invoices',second.locator('#recordsList .record-card').count()==0)
+    second.locator('#recordMinAmount').fill('')
+    second.locator('#recordsList .record-card').first.click()
+    check('Opening a record restores the editor',second.locator('#panelItems').is_visible() and not second.locator('#panelRecords').is_visible())
     a.close();b.close()
 
 

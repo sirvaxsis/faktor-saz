@@ -1977,7 +1977,7 @@
   function getFilteredRecords(filterText){
     const records = loadRecords();
     const qText = (filterText || '').trim().toLowerCase();
-    const qDigits = normalizeDigits(filterText);
+    const qDigits = /^[\d۰-۹٠-٩\s,.،٫٬+-]+$/.test(qText) ? normalizeDigits(filterText) : '';
     const catFilter = getCategoryFilterSelection();
     let filtered = !qText ? records : records.filter(r =>
       String(r.invNumber||'').toLowerCase().includes(qText) ||
@@ -1992,6 +1992,13 @@
       ))
     );
     if(catFilter.length) filtered = filtered.filter(r => categoriesOf(r).some(c => catFilter.includes(c)));
+    const type = el('recordTypeFilter').value;
+    const payment = el('recordPaymentFilter').value;
+    const min = el('recordMinAmount').value, max = el('recordMaxAmount').value;
+    if(type) filtered = filtered.filter(r => (r.docType || 'invoice') === type);
+    if(payment) filtered = filtered.filter(r => (r.paidStatus || 'pending') === payment);
+    if(min !== '') filtered = filtered.filter(r => Number(r.total) >= Number(min));
+    if(max !== '') filtered = filtered.filter(r => Number(r.total) <= Number(max));
     return filtered;
   }
 
@@ -2019,6 +2026,7 @@
             <div class="record-title">${docLabel(r)} ${escapeHtml(r.invNumber || '—')} — ${escapeHtml(r.custName || 'بدون نام')}</div>
             <div class="record-sub">${escapeHtml(r.custPhone || '')}${r.custAddress ? ' · ' + escapeHtml(r.custAddress) : ''}</div>
             <div class="record-edit-meta">${InvoiceHistory.render(r, historyOptions(false))}</div>
+            <div class="sync-status" data-sync-id="${escapeHtml(r.id)}">${escapeHtml(window.Cloud && Cloud.recordSyncStatus ? Cloud.recordSyncStatus(r) : JX('روی دستگاه','On device'))}</div>
           </div>
           <div class="record-right">
             ${categoriesOf(r).length ? `<span class="record-category-badge">🏷️ ${escapeHtml(categoriesOf(r).join('، '))}</span>` : ''}
@@ -2394,6 +2402,7 @@
   wireDateStepper('reportTo', 'reportToUpBtn', 'reportToDownBtn', updateReportAfterDateChange);
 
   el('recordSearch').addEventListener('input', () => renderRecordsList(el('recordSearch').value));
+  ['recordTypeFilter','recordPaymentFilter','recordMinAmount','recordMaxAmount'].forEach(id => el(id).addEventListener('input',()=>renderRecordsList(el('recordSearch').value)));
 
   el('recordsList').addEventListener('click', (e) => {
     if(e.target.closest('.quick-status-select') || e.target.closest('[data-convert]')) return;
@@ -2427,6 +2436,7 @@
   });
 
   function loadRecordIntoForm(record){
+    if(window.InvoiceWorkspace && InvoiceWorkspace.page !== 'editor') InvoiceWorkspace.show('editor',false);
     if(draftController) draftController.suspend(true);
     editingRecordId = record.id;
     documentSeller = record.sellerSnapshot ? InvoiceDocuments.seller(record.sellerSnapshot) : null;
@@ -2484,6 +2494,14 @@
   function getAllInvKeys(){
     return InvoiceStorage.keys().filter(k => k.startsWith('inv_') && !/^inv_(lic|device_id|cloud|legacy)/.test(k));
   }
+  function renderBackupStatus(){
+    const time = new Date(storage.get('inv_last_backup_at') || '');
+    el('backupStatus').textContent = Number.isFinite(time.getTime())
+      ? JX('آخرین درخواست دانلود پشتیبان: ','Last backup download requested: ') + time.toLocaleString(LANG==='en'?'en-GB':'fa-IR')
+      : JX('هنوز دانلود پشتیبان ثبت نشده است.','No backup download recorded yet.');
+  }
+  renderBackupStatus();
+  el('langToggle').addEventListener('click',()=>setTimeout(renderBackupStatus,0));
 
   el('downloadBackupBtn').addEventListener('click', () => {
     const data = {};
@@ -2506,6 +2524,8 @@
     a.remove();
     URL.revokeObjectURL(url);
     showToast('فایل پشتیبان دانلود شد');
+    storage.set('inv_last_backup_at',payload.exportedAt);
+    renderBackupStatus();
   });
 
   el('restoreBackupBtn').addEventListener('click', () => el('restoreFileInput').click());
@@ -2529,10 +2549,14 @@
           }
         });
         if(keys.length === 0) throw new Error('هیچ داده‌ی قابل‌بازیابی در این فایل پیدا نشد');
-        if(!confirm(`این فایل شامل ${keys.length} مورد داده است. بازیابی، اطلاعات فعلی این مرورگر (فاکتورها و تنظیمات) را جایگزین می‌کند. ادامه می‌دهید؟`)){
+        const incoming = JSON.parse(data.inv_records || '[]');
+        const existingIds = new Set(loadRecords().map(r=>r.id));
+        const duplicates = incoming.filter(r=>existingIds.has(r.id)).length;
+        if(!confirm(`این فایل شامل ${incoming.length} فاکتور است؛ ${duplicates} شناسه از قبل موجود است. قبل از بازیابی یک پشتیبان از اطلاعات فعلی دانلود می‌شود. ادامه می‌دهید؟`)){
           e.target.value = '';
           return;
         }
+        el('downloadBackupBtn').click();
         keys.forEach(k => {
           if(window.Cloud && Cloud.active() && Cloud.loggedIn()){
             // در حالت حساب آنلاین، فاکتورهای فایل پشتیبان مستقیم کش را عوض نمی‌کنند؛ از مسیر «مهاجرت» (با سقف و بدون تکرار) وارد می‌شوند
@@ -3868,7 +3892,7 @@
   applyJobUI(); renderJobGrid();
   if(needsJobChoice) openJobChooser();
 
-  window.__cloudRefreshUI = function(){ renderRecordsList(el('recordSearch').value); renderReport(); renderOverdueList(); renderCustomerProfile(); renderTrashList(); renderServiceReminders(); renderInvNumberHint(); renderEditorHistory(); };
+  window.__cloudRefreshUI = function(){ renderRecordsList(el('recordSearch').value); renderReport(); renderOverdueList(); renderCustomerProfile(); renderTrashList(); renderServiceReminders(); renderInvNumberHint(); renderEditorHistory(); if(window.InvoiceWorkspace) InvoiceWorkspace.refresh(); };
   window.__cloudRefreshPreview = function(){ renderPreview(); };
   document.querySelectorAll('.panel > h2[role="button"]').forEach(heading => {
     const panel = heading.parentElement;

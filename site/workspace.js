@@ -1,0 +1,48 @@
+(function () {
+  'use strict';
+  const groups = {
+    home: [], editor: ['panelCompany','panelInvoiceInfo','panelCustomer','panelItems','panelMoney'],
+    records: ['panelRecords','panelTrash','panelCustomerProfile'], reports: ['panelReport','panelOverdue','panelServiceReminders'],
+    settings: ['panelJob','panelDesign','panelBackup','panelPresets','panelCategories','panelLicense']
+  };
+  const labels = {home:['خانه','Home'],editor:['فاکتور','Invoice'],records:['سوابق','Records'],reports:['گزارش‌ها','Reports'],settings:['تنظیمات','Settings']};
+  const paths = {home:'M3 10 12 3 21 10V21H15V14H9V21H3Z',editor:'M5 3H19V21L12 17 5 21Z M8 8H16 M8 12H16',records:'M4 5H20V20H4Z M7 9H17 M7 13H17 M7 17H14',reports:'M4 20V10H8V20 M10 20V4H14V20 M16 20V7H20V20',settings:'M4 7H20 M4 17H20 M8 4V10 M16 14V20'};
+  const nav = document.getElementById('workspaceNav');
+  const home = document.getElementById('workspaceHome');
+  if (!nav || !home) return;
+  let active = 'editor';
+  function en(){ return document.documentElement.lang === 'en'; }
+  function title(key){ return labels[key][en()?1:0]; }
+  function icon(key){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[key]+'"/></svg>'; }
+  function render(){
+    nav.innerHTML = Object.keys(groups).map(key=>`<button type="button" data-page="${key}" aria-current="${active===key?'page':'false'}">${icon(key)}<span>${title(key)}</span></button>`).join('');
+    let records=[];
+    try { records=JSON.parse(InvoiceStorage.get('inv_records')||'[]'); } catch(e){}
+    if(!Array.isArray(records)) records=[];
+    const format = new Intl.NumberFormat(en()?'en':'fa-IR');
+    home.innerHTML = '<h2>'+ (en()?'Quick access':'دسترسی سریع') +'</h2><div class="workspace-grid">'+Object.keys(groups).filter(k=>k!=='home').map(key=>`<button type="button" data-page="${key}">${icon(key)}<strong>${title(key)}</strong>${key==='records'?'<small>'+format.format(records.length)+'</small>':''}</button>`).join('')+'</div>';
+  }
+  function show(page, scroll=true){
+    if(!groups[page]) return;
+    active=page;
+    document.body.dataset.workspace=page;
+    home.hidden=page!=='home';
+    for(const [key,ids] of Object.entries(groups)) for(const id of ids){
+      const panel=document.getElementById(id);
+      if(panel) panel.classList.toggle('workspace-inactive',key!==page);
+    }
+    document.querySelectorAll('.records-wrap').forEach(w=>w.classList.toggle('workspace-inactive',!!w.querySelector('.workspace-inactive')));
+    render();
+    if(scroll) window.scrollTo({top:0,behavior:'instant'});
+    window.dispatchEvent(new Event('resize'));
+  }
+  function refresh(){ if(active==='home') render(); }
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('[data-page]');
+    if(button && (nav.contains(button)||home.contains(button))) show(button.dataset.page);
+  });
+  document.getElementById('langToggle').addEventListener('click',()=>setTimeout(render,0));
+  window.InvoiceWorkspace={show,refresh,get page(){return active;}};
+  // Preserve the draft/editor entry point; expose the dashboard through Home.
+  render();
+})();
