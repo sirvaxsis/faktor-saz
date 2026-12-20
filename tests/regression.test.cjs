@@ -164,6 +164,16 @@ test('an invoice created during a pull is kept even when absent from its remote 
   assert.equal(JSON.parse(c.InvoiceStorage.get('inv_records'))[0].id, 'invoice-new');
 });
 
+test('pull tolerates prototype-like identifiers and throttles trash maintenance', async () => {
+  const c=cloudEnvironment();
+  let purges=0;
+  c.harness.setRpc(async name=>{if(name==='purge_old_trash')purges++;return {ok:true};});
+  c.harness.setSelect(async (table,query)=>query.includes('data,rev')?[{id:'__proto__',rev:1,data:{id:'__proto__',items:[]}}]:[{id:'__proto__',rev:1}]);
+  await c.harness.pull(); await c.harness.pull();
+  assert.equal(purges,1);
+  assert.equal(JSON.parse(c.InvoiceStorage.get('inv_records'))[0].id,'__proto__');
+});
+
 test('all application scripts parse, including admin; record identifiers are escaped', () => {
   for (const file of ['storage.js', 'invoice-core.js', 'documents.js', 'drafts.js', 'startup.js', 'responsive.js', 'edit-history.js', 'app.js', 'cloud.js', 'sw.js', 'license-config.js', 'cloud-config.js']) new vm.Script(read(file));
   for (const file of ['index.html', 'admin.html']) {

@@ -308,7 +308,7 @@
   function setRaw(k, v){ var o = suppressSettings; suppressSettings = true; LS.set(k, v); suppressSettings = o; }
   function readQueue(){ return readJSON('inv_cloud_queue', []); }
   function writeQueue(q){ if(q.length) LS.set('inv_cloud_queue', JSON.stringify(q)); else LS.del('inv_cloud_queue'); renderChip(); }
-  function pendingIds(){ var o = {}; readQueue().forEach(function(op){ o[op.id] = true; }); return o; }
+  function pendingIds(){ var o = Object.create(null); readQueue().forEach(function(op){ o[op.id] = true; }); return o; }
   function recordSyncStatus(record){
     if(readQueue().some(op=>op.id===record.id)) return T('منتظر همگام‌سازی','Pending sync');
     if(readJSON('inv_sync_conflicts',[]).some(c=>c.operation && c.operation.id===record.id)) return T('نیازمند رسیدگی','Needs attention');
@@ -319,23 +319,31 @@
   function refreshUI(){ if(window.__cloudRefreshUI) try{ window.__cloudRefreshUI(); }catch(e){} }
 
   var pullSequence = 0;
+  var lastTrashPurge = Object.create(null);
+  function purgeTrashOccasionally(owner){
+    if(Date.now() - (lastTrashPurge[owner] || 0) < 3600000) return Promise.resolve();
+    lastTrashPurge[owner] = Date.now();
+    return rpc('purge_old_trash').then(function(result){
+      if(!result || !result.ok) delete lastTrashPurge[owner];
+    }).catch(function(){ delete lastTrashPurge[owner]; });
+  }
   function pull(){
-    if(!session || !account || !account.email_confirmed) return Promise.resolve();
+    if(!session || !account || !account.email_confirmed || navigator.onLine === false) return Promise.resolve();
     var sequence = ++pullSequence, owner = account.id;
     var startRevisions = Object.create(null);
     readJSON('inv_records', []).concat(readJSON('inv_trash', [])).forEach(function(r){ startRevisions[r.id] = r._rev; });
     var pend = pendingIds();
-    return rpc('purge_old_trash').catch(function(){}).then(function(){
+    return purgeTrashOccasionally(owner).then(function(){
       var rows = [];
       function page(from){
-        return select('invoices', 'select=id,rev,deleted_at&order=updated_at.desc', from + '-' + (from + 999)).then(function(r){
+        return select('invoices', 'select=id,rev,deleted_at&order=updated_at.desc,id.asc', from + '-' + (from + 999)).then(function(r){
           rows = rows.concat(r || []); if(r && r.length === 1000) return page(from + 1000);
         });
       }
       return page(0).then(function(){
         var records = readJSON('inv_records', []); var trash = readJSON('inv_trash', []);
-        var local = {}; records.forEach(function(r){ local[r.id] = r; }); trash.forEach(function(r){ local[r.id] = r; });
-        var need = []; var serverIds = {};
+        var local = Object.create(null); records.forEach(function(r){ local[r.id] = r; }); trash.forEach(function(r){ local[r.id] = r; });
+        var need = []; var serverIds = Object.create(null);
         rows.forEach(function(s){
           serverIds[s.id] = s;
           var l = local[s.id];
@@ -346,7 +354,7 @@
         for(var i = 0; i < need.length; i += 40){
           (function(chunk){
             chain = chain.then(function(acc){
-              var list = chunk.map(function(id){ return '"' + String(id).replace(/"/g,'') + '"'; }).join(',');
+              var list = chunk.map(function(id){ return '"' + String(id).replace(/\\/g,'\\\\').replace(/"/g,'\\"') + '"'; }).join(',');
               return select('invoices', 'select=id,data,rev,deleted_at&id=in.(' + encodeURIComponent(list) + ')').then(function(r){ return acc.concat(r || []); });
             });
           })(need.slice(i, i + 40));
@@ -354,10 +362,10 @@
         return chain.then(function(full){
           if(!session || !account || account.id !== owner || sequence !== pullSequence) return;
           pend = pendingIds();
-          local = {};
+          local = Object.create(null);
           readJSON('inv_records', []).concat(readJSON('inv_trash', [])).forEach(function(r){ local[r.id] = r; });
           var newRecords = [], newTrash = [];
-          var fullMap = {}; full.forEach(function(f){ fullMap[f.id] = f; });
+          var fullMap = Object.create(null); full.forEach(function(f){ fullMap[f.id] = f; });
           // رکوردهای محلی که هنوز با سرور یکی‌اند یا تغییر در انتظارِ ارسال دارند
           Object.keys(local).forEach(function(id){
             var l = local[id]; var s = serverIds[id];
@@ -451,7 +459,7 @@
   }
   function onRecordsWrite(prev, next){
     if(!session) return;
-    var pm = {}; (prev || []).forEach(function(r){ pm[r.id] = r; });
+    var pm = Object.create(null); (prev || []).forEach(function(r){ pm[r.id] = r; });
     (next || []).forEach(function(r){
       var p = pm[r.id]; if(!p) return;
       var a = Object.assign({}, p), b = Object.assign({}, r); delete a._rev; delete b._rev;

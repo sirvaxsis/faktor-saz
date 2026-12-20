@@ -35,11 +35,30 @@ test('server numbering and concurrent devices on real PostgreSQL',{skip:!process
     await db.query(read('../supabase/006_invoice_edit_tracking.sql'));
     const filename=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).find(f=>f.endsWith('_invoice_numbering.sql'));
     const migration=read('../supabase/migrations/'+filename);await db.query(migration);
+    const hardeningFile=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).find(f=>f.endsWith('_security_resource_limits.sql'));
+    await db.query(read('../supabase/migrations/'+hardeningFile));
     const session=async(owner=uid)=>{const c=await connect();await c.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);await c.query('set role authenticated');return c;};
     const a=await session(),b=await session(),c=await session();
     const body={invNumber:'1001',custName:'Number customer',custPhone:'0912',items:[{description:'Service',qty:1,unitPrice:1000}],total:1000,paidStatus:''};
     const rpc=async(client,id,data=body,request=randomUUID(),rev=null)=>(await client.query('select public.save_invoice($1,$2,$3,$4,null) as result',[id,data,request,rev])).rows[0].result;
     let first;
+    await t.test('rate limits bound database writes under repeated requests',async()=>{
+      const attempts=await db.query("select public._rate_ok($1,'test_flood',3,interval '10 minutes') as allowed from generate_series(1,100)",[uid]);
+      assert.equal(attempts.rows.filter(r=>r.allowed).length,3);
+      assert.equal((await db.query("select count(*)::int as n from public.rate_events where user_id=$1 and action='test_flood'",[uid])).rows[0].n,3);
+      await db.query("select public._log_event($1,'rate_limited','{}') from generate_series(1,100)",[uid]);
+      assert.equal((await db.query("select count(*)::int as n from public.security_events where user_id=$1 and kind='rate_limited'",[uid])).rows[0].n,1);
+      await assert.rejects(a.query("select public._rate_ok($1,'test',1,interval '1 minute')",[uid]),/permission denied/);
+      await assert.rejects(a.query("select public._log_event($1,'test','{}')",[uid]),/permission denied/);
+    });
+    await t.test('device registration rejects bursts without limiting established devices',async()=>{
+      const attempts=[];
+      for(let i=0;i<12;i++) attempts.push((await a.query('select public.register_device($1,$2) as r',['flood-device-'+i,'Test'])).rows[0].r);
+      assert.equal(attempts.filter(r=>r.ok).length,10);
+      assert.equal(attempts[10].error,'rate_limited');
+      assert.equal((await a.query('select public.register_device($1,$2) as r',['flood-device-0','Test'])).rows[0].r.ok,true);
+      assert.equal((await db.query('select count(*)::int as n from public.user_devices where user_id=$1',[uid])).rows[0].n,10);
+    });
     await t.test('legacy duplicate numbers and revisions remain untouched',async()=>{
       const rows=(await db.query("select inv_number,rev from public.invoices where id like 'legacy-number-%' order by id")).rows;
       assert.deepEqual(rows,[{inv_number:'1007',rev:8},{inv_number:'۱۰۰۷',rev:3},{inv_number:'1010',rev:2}]);
