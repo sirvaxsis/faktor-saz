@@ -50,6 +50,16 @@ def run(browser):
     page.locator('#workspaceNav [data-page="home"]').click()
     check('Financial overview displays four metrics and three charts',
           page.locator('.dashboard-card').count() == 4 and page.locator('.dashboard-chart').count() == 3)
+    page.locator('#dashboardPeriod').select_option('7')
+    check('Dashboard period filter persists and displays selected period',
+          page.evaluate("InvoiceStorage.get('inv_dashboard_period')") == '7' and
+          page.locator('#dashboardPeriod').input_value() == '7')
+    page.locator('#workspaceNav [data-page="records"]').click()
+    page.evaluate("document.getElementById('panelCustomerProfile').classList.remove('collapsed')")
+    page.locator('.customer-directory-card').first.click(force=True)
+    check('Customer history displays purchase records and outstanding balance',
+          page.locator('.cust-profile-card .record-card').count() == 1 and
+          page.locator('.cust-profile-card .report-card').count() == 7)
     page.locator('#workspaceNav [data-page="editor"]').click()
     original = page.evaluate("JSON.parse(InvoiceStorage.get('inv_records'))[0]")
     check('E4: independent save records the seller snapshot without printing', original['sellerSnapshot']['fields']['companyName'] == 'Original seller')
@@ -107,6 +117,9 @@ def run(browser):
     heading.focus()
     page.keyboard.press('Enter')
     check('E15: panels expose and update their keyboard disclosure state', heading.get_attribute('aria-expanded') != expanded)
+    page.evaluate("document.fonts.load('400 16px Vazirmatn','فاکتور فارسی')")
+    check('Persian PDF font is available from the local stylesheet',
+          page.evaluate("document.fonts.check('400 16px Vazirmatn','فاکتور فارسی')"))
     page.locator('#shareBtn').click(force=True)
     page.wait_for_function("!document.getElementById('downloadPdfBtn').disabled", timeout=20000)
     with page.expect_download() as download_event:

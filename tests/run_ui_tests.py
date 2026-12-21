@@ -222,6 +222,22 @@ def run(browser):
     r6b = make_invoice(pg2, 'B6')
     check('4b: quota is per account — 6th still blocked on the other device', r6b == 'paywall', r6b)
 
+    # Open the same revision on two devices. The second must not overwrite the first,
+    # even if its cache refreshed while the editor was open.
+    invoice_id = pg.evaluate("JSON.parse(InvoiceStorage.get('inv_records'))[0].id")
+    for device in (pg, pg2):
+        device.evaluate("id=>InvoiceEditor.load(JSON.parse(InvoiceStorage.get('inv_records')).find(r=>r.id===id))",invoice_id)
+    pg.locator('#internalNote').fill('first-device-change',force=True)
+    check('Conflict A: first device updates its invoice', pg.evaluate("InvoiceEditor.save({force:true})") is True)
+    pg2.evaluate('Cloud.pull()')
+    pg2.locator('#internalNote').fill('second-device-draft',force=True)
+    check('Conflict B: stale editor cannot overwrite refreshed cache', pg2.evaluate("InvoiceEditor.save({force:true})") is False)
+    check('Conflict C: conflict shown and second draft preserved', pg2.locator('#editConflict').is_visible() and
+          pg2.evaluate("JSON.parse(InvoiceStorage.get('inv_draft')).editor.form.internalNote") == 'second-device-draft')
+    pg2.locator('#editConflictReload').click(force=True)
+    pg2.wait_for_function("document.getElementById('internalNote').value==='first-device-change'")
+    check('Conflict D: server revision can be opened explicitly', not pg2.locator('#editConflict').is_visible())
+
     # ---------------------------------------------------------------- 6) پاک‌کردن داده‌های مرورگر و ورود دوباره
     pg2.evaluate("localStorage.clear(); sessionStorage.clear();")
     ctx2.clear_cookies()
@@ -235,6 +251,7 @@ def run(browser):
     ctx2.close()
 
     # ---------------------------------------------------------------- 7/8) دور زدن مستقیم API، حساب دیگر
+    pg.wait_for_function("window.Cloud && Cloud.loggedIn() && !!window.InvoiceEditor", timeout=15000)
     tokA = pg.evaluate("JSON.parse(localStorage.getItem('inv_cloud_session')).access_token")
     outs = []
     for i in range(3):

@@ -21,7 +21,7 @@
     return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
   }
   function esc(s){ return String(s === null || s === undefined ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-  function toast(msg){ if(window.__showToast) window.__showToast(msg); else { try{ console.log(msg); }catch(e){} } }
+  function toast(msg, kind){ if(window.__showToast) window.__showToast(msg,kind); else { try{ console.log(msg); }catch(e){} } }
   function fmtDate(iso){
     if(!iso) return '—';
     try{ return new Intl.DateTimeFormat(isFa() ? 'fa-IR' : 'en-US', { dateStyle:'medium' }).format(new Date(iso)); }catch(e){ return String(iso).slice(0,10); }
@@ -45,7 +45,7 @@
       quota_exceeded:     T('سهمیهٔ شما تمام شده است. برای ساخت فاکتور جدید، اشتراک یا بستهٔ فاکتور تهیه کنید.', 'Your quota is used up. Get a subscription or an invoice pack to create new invoices.'),
       blocked:            T('حساب شما مسدود شده است. با پشتیبانی تماس بگیرید.', 'Your account is blocked. Please contact support.'),
       rate_limited:       T('درخواست‌های شما بیش از حد مجاز است؛ چند دقیقه بعد دوباره تلاش کنید.', 'Too many requests; try again in a few minutes.'),
-      stale_revision:     T('این فاکتور در دستگاه دیگری تغییر کرده؛ نسخهٔ جدید بارگذاری شد. تغییراتتان را دوباره اعمال کنید.', 'This invoice changed on another device; the latest version was loaded. Re-apply your changes.'),
+      stale_revision:     T('این فاکتور روی دستگاه دیگری تغییر کرده است. پیش‌نویس شما حفظ شده است.', 'This invoice changed on another device. Your draft is retained.'),
       stale_settings:     T('تنظیمات در دستگاه دیگری تغییر کرده بود؛ نسخهٔ حساب بارگذاری شد.', 'Settings were changed on another device; the account version was loaded.'),
       invoice_deleted:    T('این فاکتور در سطل زباله است؛ ابتدا بازگردانی کنید.', 'This invoice is in the trash; restore it first.'),
       too_large:          T('حجم اطلاعات بیش از حد مجاز است.', 'Data is too large.'),
@@ -418,7 +418,7 @@
     if(code === 'not_authenticated' || code === 'session_expired'){ openAuth(errText(code)); return; }
     if(code === 'email_not_confirmed'){ openAuth(errText(code)); return; }
     if(code === 'stale_revision' || code === 'invoice_deleted'){ pull(); }
-    toast(errText(code));
+    toast(errText(code), "error");
   }
 
   var inFlight = null;
@@ -937,8 +937,16 @@
     else if(CFG.requireLoginOnStart){ whenJobChosen(function(){ if(!session) openAuth(); }); }
     window.addEventListener('online', function(){ renderChip(); if(session){ flushQueue(); afterLogin(); } });
     window.addEventListener('offline', renderChip);
-    document.addEventListener('visibilitychange', function(){ if(!document.hidden && session && account && Date.now() - (Cloud._t || 0) > 120000){ Cloud._t = Date.now(); loadAccount().then(function(){ return pull(); }).catch(function(){}); } });
-    setInterval(function(){ if(session && !document.hidden && navigator.onLine !== false){ loadAccount().then(function(){ return pull(); }).then(flushQueue).catch(function(){}); } }, 300000);
+    var backgroundSync = null, lastBackgroundSync = Date.now();
+    function refreshInBackground(){
+      if(!session || !account || document.hidden || navigator.onLine === false ||
+        backgroundSync || Date.now() - lastBackgroundSync < 120000) return;
+      lastBackgroundSync = Date.now();
+      backgroundSync = loadAccount().then(function(){ return pull(); }).then(flushQueue)
+        .catch(function(){}).finally(function(){ backgroundSync = null; });
+    }
+    document.addEventListener('visibilitychange', refreshInBackground);
+    setInterval(refreshInBackground, 300000);
     if(hashResult && hashResult.type && hashResult.type !== 'recovery' && session){ toast(T('ایمیل شما تأیید شد.', 'Your email is confirmed.')); }
   }
   // Deferred scripts run while readyState is interactive, before later deferred

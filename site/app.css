@@ -1428,3 +1428,18 @@ body[data-workspace=home] .layout,body[data-workspace=records] .layout,body[data
 .dashboard-paid{background:#15966c}.dashboard-unpaid{background:#dc5353}.dashboard-pending{background:#bd861d}
 @media(max-width:850px){.dashboard-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.dashboard-charts{grid-template-columns:minmax(0,1fr)}.dashboard-card,.dashboard-chart{padding:12px}.dashboard-row{gap:5px}}
+/* Accessible feedback and controls */
+.app-toast{position:fixed;inset:auto max(12px,var(--safe-right)) max(92px,calc(var(--safe-bottom) + 80px)) auto;max-width:min(440px,calc(100vw - 24px));padding:14px 18px;border:1px solid var(--line);border-inline-start:5px solid var(--accent);border-radius:13px;background:var(--panel);color:var(--ink);box-shadow:0 8px 28px rgba(0,0,0,.18);font-size:14px;line-height:1.7;z-index:10010;opacity:0;visibility:hidden;pointer-events:none;overflow-wrap:anywhere}
+.app-toast.visible{opacity:1;visibility:visible}.app-toast[data-kind=success]{border-inline-start-color:#168558}.app-toast[data-kind=error]{border-inline-start-color:#c23a38}
+@media(min-width:981px){.app-toast{bottom:24px}}
+@media(prefers-reduced-motion:no-preference){.app-toast{transition:opacity .18s,visibility .18s}}
+.edit-conflict{padding:14px;background:var(--panel);border:2px solid #b86b14;border-radius:12px;color:var(--ink);margin-bottom:12px}
+.edit-conflict[hidden]{display:none!important}.edit-conflict p{margin:0 0 12px;font-size:14px;line-height:1.7}.edit-conflict>div{display:flex;flex-wrap:wrap;gap:8px}.edit-conflict button{min-height:44px}
+.dashboard-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}.dashboard-filter{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)}.dashboard-filter select{min-height:44px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:8px}
+.dashboard-card span,.dashboard-card small,.dashboard-row{font-size:14px;line-height:1.5}
+:where(button,a,input,select,textarea,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:560px){.dashboard-heading{align-items:flex-start;flex-direction:column}.dashboard-filter{width:100%}.dashboard-filter select{flex:1;min-width:0}.dashboard-row{font-size:12px}}
+.customer-directory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;margin:12px 0}
+.customer-directory-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:start;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0;overflow-wrap:anywhere;cursor:pointer}
+.customer-directory-card span,.customer-directory-card small{color:var(--muted);font-size:13px}
+.customer-directory-card:hover{border-color:var(--accent)}

@@ -37,8 +37,27 @@
     }
     return result;
   }
-  function render(records, en, now = new Date()) {
-    const data = summarize(records, now);
+  function filterRecords(records, period, now) {
+    if(period === 'all') return records;
+    const date = new Date(now.getFullYear(),now.getMonth(),now.getDate(),0);
+    const current = parts(now);
+    if(period !== 'month') date.setDate(date.getDate() - Number(period) + 1);
+    return records.filter(record => {
+      const saved = new Date(Number(record && record.savedAt));
+      return record && record.savedAt && Number.isFinite(saved.getTime()) && saved <= now &&
+        (period === 'month' ? parts(saved).month === current.month : saved >= date);
+    });
+  }
+  function render(records, en, now = new Date(), period = 'month') {
+    const selected = filterRecords(records, period, now);
+    const data = summarize(selected, now);
+    // Scope every KPI and payment status to the selected dates.
+    data.sales = selected.reduce((sum,r)=>sum + (!r || r.docType === 'proforma' || r.deletedAt ? 0 : Math.max(0,amount(r.total))),0);
+    data.profit = selected.reduce((sum,r)=>sum + (!r || r.docType === 'proforma' || r.deletedAt ? 0 : amount(r.netProfit)),0);
+    data.count = selected.filter(r=>r && r.docType !== 'proforma' && !r.deletedAt).length;
+    // Historical comparison remains useful across the selected period.
+    const history = summarize(records, now);
+
     const locale = en ? 'en-GB' : 'fa-IR';
     const t = (fa, eng) => en ? eng : fa;
     const number = new Intl.NumberFormat(locale,{maximumFractionDigits:1});
@@ -56,24 +75,28 @@
         (row.value / max * 100) + '%" class="dashboard-bar ' + (row.color || '') + '"></div></div><b>' + format(row.value) + '</b></div>'
       ).join('') + '</section>';
     }
-    const daily = data.days.map(d => ({label:new Intl.DateTimeFormat(locale,{calendar:'persian',day:'numeric',month:'numeric'}).format(d.date), value:d.value}));
-    const monthly = data.months.map(m => ({label:months[m.key % 12] + ' ' + number.format(Math.floor(m.key / 12)), value:m.value}));
+    const daily = history.days.map(d => ({label:new Intl.DateTimeFormat(locale,{calendar:'persian',day:'numeric',month:'numeric'}).format(d.date), value:d.value}));
+    const monthly = history.months.map(m => ({label:months[m.key % 12] + ' ' + number.format(Math.floor(m.key / 12)), value:m.value}));
     const states = [
       {label:t('تسویه‌شده','Paid'),value:data.status.paid,color:'dashboard-paid'},
       {label:t('پرداخت‌نشده','Unpaid'),value:data.status.unpaid,color:'dashboard-unpaid'},
       {label:t('در انتظار','Pending'),value:data.status.pending,color:'dashboard-pending'}
     ];
-    return '<div class="financial-dashboard"><h2>' + t('وضعیت مالی','Financial overview') + '</h2><p class="dashboard-caption">' +
+    const periods = [['month',t('ماه جاری','This month')],['7',t('۷ روز اخیر','Last 7 days')],['30',t('۳۰ روز اخیر','Last 30 days')],['90',t('۹۰ روز اخیر','Last 90 days')],['all',t('تمام دوره‌ها','All time')]];
+    const periodLabel = (periods.find(item=>item[0]===period) || periods[0])[1];
+    const filter = '<label class="dashboard-filter"><span>' + t('بازه زمانی','Date range') + '</span><select id="dashboardPeriod">' +
+      periods.map(item=>'<option value="'+item[0]+'"'+(item[0]===period?' selected':'')+'>'+item[1]+'</option>').join('')+'</select></label>';
+    return '<div class="financial-dashboard"><div class="dashboard-heading"><h2>' + t('وضعیت مالی','Financial overview') + '</h2>'+filter+'</div><p class="dashboard-caption">' +
       new Intl.DateTimeFormat(locale,{calendar:'persian',month:'long',year:'numeric'}).format(now) + '</p><div class="dashboard-kpis">' +
-      card(t('فروش این ماه','Sales this month'),money(data.sales),unit) +
-      card(t('سود خالص ثبت‌شده این ماه','Recorded net profit this month'),money(data.profit),unit) +
-      card(t('مطالبات مشتریان','Outstanding receivables'),money(data.receivables),unit + ' · ' + t('کل دوره‌ها','All time')) +
-      card(t('تعداد فاکتورهای این ماه','Invoices this month'),number.format(data.count),t('فاکتور','Invoices')) +
+      card(t('فروش','Sales'),money(data.sales),unit + ' · ' + periodLabel) +
+      card(t('سود خالص ثبت‌شده','Recorded net profit'),money(data.profit),unit + ' · ' + periodLabel) +
+      card(t('مطالبات مشتریان','Outstanding receivables'),money(data.receivables),unit + ' · ' + periodLabel) +
+      card(t('تعداد فاکتورها','Invoices'),number.format(data.count),periodLabel) +
       '</div><div class="dashboard-charts">' +
       chart(t('فروش ۷ روز اخیر (تومان)','Last 7 days sales (toman)'),daily,money) +
       chart(t('مقایسه فروش ۶ ماه اخیر (تومان)','Last 6 months sales (toman)'),monthly,money) +
-      chart(t('وضعیت پرداخت فاکتورها (کل دوره‌ها)','Invoice payment status (all time)'),states,v => number.format(v)) +
+      chart(t('وضعیت پرداخت فاکتورها','Invoice payment status')+' · '+periodLabel,states,v => number.format(v)) +
       '</div></div>';
   }
-  window.InvoiceDashboard = {summarize, render};
+  window.InvoiceDashboard = {summarize, render, filterRecords};
 })();

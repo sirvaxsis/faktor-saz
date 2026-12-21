@@ -251,3 +251,13 @@ test('financial dashboard separates paid sales, outstanding balances and proform
   assert.equal(d.days.at(-1).value,1500);
   assert.equal(d.months.at(-2).value,400);
 });
+
+test('dashboard date ranges use local calendar days and exclude older data', () => {
+  const c = environment();
+  vm.runInContext(read('dashboard.js'),c);
+  const now = new Date(2026,10,15,12);
+  const records = [{savedAt:+now},{savedAt:+new Date(2026,10,9,0)},{savedAt:+new Date(2026,10,8,23)},{savedAt:+new Date(2026,8,1,12)}];
+  assert.equal(c.InvoiceDashboard.filterRecords(records,'7',now).length,2);
+  assert.equal(c.InvoiceDashboard.filterRecords(records,'30',now).length,3);
+  assert.equal(c.InvoiceDashboard.filterRecords(records,'all',now).length,4);
+});

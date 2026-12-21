@@ -417,18 +417,20 @@
     if(heading) heading.setAttribute('aria-expanded', String(!panel.classList.contains('collapsed')));
   };
 
-  function showToast(msg){
+  function showToast(msg, kind = "info"){
     let t = document.getElementById('miniToast');
     if(!t){
       t = document.createElement('div');
       t.id = 'miniToast';
-      t.style.cssText = 'position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--accent); color:var(--accent-text); padding:10px 18px; border-radius:100px; font-size:12.5px; z-index:9999; opacity:0; transition:opacity .2s;';
+      t.className = 'app-toast';
       document.body.appendChild(t);
     }
+    t.dataset.kind = kind;
+    t.setAttribute('role',kind === 'error' ? 'alert' : 'status');
     t.textContent = msg;
-    t.style.opacity = '1';
+    t.classList.add('visible');
     clearTimeout(t._hideTimer);
-    t._hideTimer = setTimeout(() => { t.style.opacity = '0'; }, 1800);
+    t._hideTimer = setTimeout(() => { t.classList.remove('visible'); }, kind === 'error' ? 6500 : 3500);
   }
 
   window.__showToast = showToast;
@@ -1460,11 +1462,34 @@
     if(idx === -1) records.unshift(record); else records[idx] = record;
     saveRecordsArr(records, { noSync:true });
     editingRecordId = record.id;
+    editingBaseRev = record._rev ?? null;
     invoiceBrandFree = !!record.brandFree;
     el('editingBanner').style.display = 'flex';
     window.__cloudRefreshUI();
     return record;
   }
+  function hideEditConflict(){ el('editConflict').hidden = true; }
+  function showEditConflict(){
+    const banner = el('editConflict');
+    banner.hidden = false;
+    el('editConflictText').textContent = JX('این فاکتور در دستگاه دیگری تغییر کرده یا حذف شده است. پیش نویس شما حفظ شده است.', 'This invoice was changed or deleted on another device. Your draft is retained.');
+    el('editConflictReload').textContent = JX('دریافت نسخه سرور', 'Load server version');
+    el('editConflictCopy').textContent = JX('ادامه به عنوان فاکتور جدید', 'Continue as new invoice');
+    banner.scrollIntoView({block:'center'});
+  }
+  el('editConflictReload').addEventListener('click', async () => {
+    if(!confirm(JX('نسخه سرور باز شود و پیش نویس فعلی کنار گذاشته شود؟','Load the server version and discard the current draft?'))) return;
+    await Cloud.pull();
+    const latest = loadRecords().find(r => r.id === editingRecordId);
+    if(!latest || (latest._rev ?? null) === editingBaseRev){ showToast(JX('دریافت نسخه جدید انجام نشد. اتصال اینترنت را بررسی کنید.','Could not retrieve a newer version. Check your connection.'),'error'); return; }
+    draftController.clear(); loadRecordIntoForm(latest);
+  });
+  el('editConflictCopy').addEventListener('click', () => {
+    editingRecordId = null; editingBaseRev = null; lastSaveFingerprint = null;
+    el('editingBanner').style.display = 'none'; hideEditConflict();
+    el('invNumber').value = docTypeNow() === 'proforma' ? nextPfNumber() : nextInvoiceNumber();
+    renderPreview(); draftController.save();
+  });
   function editorStatus(key){
     const messages = {
       pending:['در حال ذخیره پیش‌نویس…','Saving draft…'],
@@ -1478,18 +1503,25 @@
   }
   async function cloudPassAndSave(built){
     if(!Cloud.loggedIn()){ Cloud.openAuth(JX('برای ذخیرهٔ فاکتور و دریافت PDF وارد حساب شوید.', 'Sign in to save the invoice and export the PDF.')); return null; }
-    const res = await Cloud.saveInvoice(built.record, { baseRev: built.existing && built.existing._rev !== undefined ? built.existing._rev : null });
-    if(!res.ok){ Cloud.handleSaveError(res); return null; }
+    const res = await Cloud.saveInvoice(built.record, { baseRev: built.baseRev });
+    if(!res.ok){ Cloud.handleSaveError(res); if(res.error === "stale_revision" || res.error === "invoice_deleted") showEditConflict(); return null; }
     return commitSavedRecord(built.record, res);
   }
   async function passLicenseAndSave(options){
     options = options || {};
     if(saveInProgress) return false;
+    if(editingRecordId && window.Cloud && Cloud.active()){
+      const current = loadRecords().find(r => r.id === editingRecordId);
+      if(!current || (current._rev ?? null) !== editingBaseRev){
+        if(draftController) draftController.save();
+        showEditConflict(); return false;
+      }
+    }
     if(!options.force && editingRecordId && lastSaveFingerprint === editorFingerprint() && loadRecords().some(r => r.id === editingRecordId)) return true;
     const built = saveCurrentAsRecord({ dryRun:true });
     if(!built) return false;
     if(!built.record.items.length || built.record.items.some(item => !Number.isFinite(item.qty) || item.qty <= 0 || !Number.isFinite(item.unitPrice))){
-      showToast(JX('حداقل یک قلم با تعداد معتبر وارد کنید.', 'Add at least one item with a valid positive quantity.'));
+      showToast(JX('حداقل یک قلم با تعداد معتبر وارد کنید.', 'Add at least one item with a valid positive quantity.'),'error');
       return false;
     }
     const fingerprint = editorFingerprint();
@@ -1525,10 +1557,11 @@
       lastSaveFingerprint = editorFingerprint();
       if(draftController) draftController.clear();
       editorStatus('registered');
+      showToast(JX('فاکتور با موفقیت ذخیره شد','Invoice saved successfully'),'success');
       renderPreview();
       return true;
     }catch(error){
-      showToast(JX('ذخیره انجام نشد؛ پیش‌نویس حفظ شده است. حجم لوگو و اتصال را بررسی کنید.', 'Save failed; your draft is kept. Check the logo size and connection.'));
+      showToast(JX('ذخیره انجام نشد؛ پیش‌نویس حفظ شده است. حجم لوگو و اتصال را بررسی کنید.', 'Save failed; your draft is kept. Check the logo size and connection.'),'error');
       return false;
     }finally{
       saveInProgress = false;
@@ -1558,6 +1591,8 @@
   function startNewInvoice(ask){
     if(ask && !confirm('یک فاکتور جدید و خالی شروع شود؟ (اطلاعات شرکت حفظ می‌ماند)')) return;
     editingRecordId = null;
+    editingBaseRev = null;
+    hideEditConflict();
     documentSeller = null; currentTaxVersion = 2; lastSaveFingerprint = null;
     if(draftController) draftController.clear();
     invoiceBrandFree = false;
@@ -1601,6 +1636,7 @@
 
   // ---------- Invoice records (saved invoices list) ----------
   let editingRecordId = null;
+  let editingBaseRev = null;
   let profiles = null; // پروفایل‌های شرکت (در بخش «چند پروفایل» مقداردهی می‌شود)
   let invoiceBrandFree = false; // فاکتوری که در حالت پولی ساخته شده، بعداً هم بدون برند چاپ می‌شود
   window.__invBrandFree = () => invoiceBrandFree;
@@ -1906,7 +1942,7 @@
     }
     if(existing && existing._rev !== undefined) record._rev = existing._rev;
     if(opts.rev !== undefined) record._rev = opts.rev;
-    if(opts.dryRun) return { record, existing };
+    if(opts.dryRun) return { record, existing, baseRev: editingRecordId ? editingBaseRev : null };
     saveRecordsArr(records, cloudMode ? { noSync:true } : undefined);
     editingRecordId = id;
     renderRecordsList(el('recordSearch').value);
@@ -1951,7 +1987,7 @@
     renderOverdueList();
     renderServiceReminders();
     renderCustomerProfile();
-    showToast('وضعیت پرداخت به‌روزرسانی شد');
+    showToast('وضعیت پرداخت به‌روزرسانی شد','success');
   }
 
   document.addEventListener('change', (e) => {
@@ -2214,16 +2250,37 @@
   });
 
   // ---------- customer profile (lookup by name, phone, or address) ----------
+  let selectedCustomerKey = '';
+  function customerIdentity(record){
+    return normalizeDigits(record.custPhone) || String(record.custName || '').trim().toLowerCase();
+  }
+  function customerDirectory(records){
+    const grouped = new Map();
+    for(const record of records){
+      const key = customerIdentity(record);
+      if(!key) continue;
+      let entry = grouped.get(key);
+      if(!entry){ entry = {record,count:0,balance:0}; grouped.set(key,entry); }
+      if((record.savedAt||0) > (entry.record.savedAt||0)) entry.record = record;
+      if(record.docType !== 'proforma'){
+        entry.count++;
+        if(record.paidStatus !== 'paid') entry.balance += Math.max(0,(Number(record.total)||0)-Math.max(0,Number(record.deposit)||0));
+      }
+    }
+    return '<div class="customer-directory">' + [...grouped.entries()].sort((a,b)=>(b[1].record.savedAt||0)-(a[1].record.savedAt||0)).slice(0,50).map(([key,entry]) =>
+      `<button type="button" class="customer-directory-card" data-customer-key="${escapeHtml(key)}"><strong>${escapeHtml(entry.record.custName||'—')}</strong><span>${escapeHtml(entry.record.custPhone||'')}</span><small>${JX('تعداد فاکتور','Invoices')}: ${toFa(entry.count)} · ${JX('مانده بدهی','Balance due')}: ${formatMoney(entry.balance)} ${JX('ریال','rial')}</small></button>`
+    ).join('') + '</div>';
+  }
   function renderCustomerProfile(){
     const raw = el('customerProfileSearch').value.trim();
     const qDigits = normalizeDigits(raw);
     const qText = raw.toLowerCase();
     const wrap = el('customerProfileResult');
-    if(!raw){
-      wrap.innerHTML = '<div class="hint">نام، شماره تلفن یا آدرس مشتری را وارد کنید.</div>';
+    if(!raw && !selectedCustomerKey){
+      wrap.innerHTML = '<div class="hint">' + JX('مشتری را انتخاب کنید یا نام و شماره او را جستجو کنید.','Select a customer or search by name or phone.') + '</div>' + customerDirectory(loadRecords());
       return;
     }
-    const records = loadRecords().filter(r =>
+    const records = loadRecords().filter(r => selectedCustomerKey ? customerIdentity(r) === selectedCustomerKey :
       (qDigits && (
         normalizeDigits(r.custPhone).includes(qDigits) ||
         normalizeDigits(r.custAddress).includes(qDigits)
@@ -2235,15 +2292,9 @@
       wrap.innerHTML = '<div class="hint">مشتری‌ای با این مشخصات پیدا نشد.</div>';
       return;
     }
-    const distinctPhones = Array.from(new Set(records.map(r => r.custPhone)));
+    const distinctPhones = Array.from(new Set(records.map(customerIdentity)));
     if(distinctPhones.length > 1){
-      wrap.innerHTML = '<div class="hint">چند مشتری/شماره مختلف با این جست‌وجو مطابقت دارند؛ دقیق‌تر بنویسید یا از لیست زیر شماره را کامل کنید:</div>' +
-        '<div class="preset-manager-list" style="margin-top:8px;">' +
-        distinctPhones.map(p => {
-          const sample = records.find(r => r.custPhone === p);
-          return `<span class="preset-chip">${escapeHtml(sample.custName || 'بدون نام')} — ${escapeHtml(p || 'بدون شماره')}</span>`;
-        }).join('') +
-        '</div>';
+      wrap.innerHTML = '<div class="hint">' + JX('چند مشتری پیدا شد؛ مشتری موردنظر را انتخاب کنید.','Several customers matched. Select one.') + '</div>' + customerDirectory(records);
       return;
     }
 
@@ -2254,11 +2305,14 @@
     const totalPaid = invRecs.filter(r => r.paidStatus === 'paid').reduce((s, r) => s + (Number(r.total) || 0), 0);
     const totalUnpaid = invRecs.filter(r => r.paidStatus === 'unpaid').reduce((s, r) => s + (Number(r.total) || 0), 0);
     const totalPending = totalAll - totalPaid - totalUnpaid;
+    const deposits = invRecs.filter(r => r.paidStatus !== 'paid').reduce((sum,r) => sum + Math.min(Math.max(0,Number(r.total)||0),Math.max(0,Number(r.deposit)||0)),0);
+    const balanceDue = Math.max(0,totalAll - totalPaid - deposits);
     const fmtDate = ts => ts ? toJalaliInputValue(new Date(ts)) : '—';
 
     wrap.innerHTML = `
       <div class="cust-profile-card">
         <div class="cust-profile-header">
+          <button type="button" class="btn outline sm" data-customer-back>${JX('همه مشتریان','All customers')}</button>
           <div>
             <div class="cust-profile-name">${escapeHtml(latest.custName || 'بدون نام')}</div>
             <div class="cust-profile-sub">${escapeHtml(latest.custPhone || '')}${latest.custAddress ? ' · ' + escapeHtml(latest.custAddress) : ''}</div>
@@ -2270,10 +2324,12 @@
           <div class="report-card paid"><div class="num">${formatMoney(totalPaid)}</div><div class="lbl">جمع پرداخت‌شده</div></div>
           <div class="report-card unpaid"><div class="num">${formatMoney(totalUnpaid)}</div><div class="lbl">جمع پرداخت‌نشده</div></div>
           <div class="report-card pending"><div class="num">${formatMoney(totalPending)}</div><div class="lbl">جمع در انتظار</div></div>
+          <div class="report-card paid"><div class="num">${formatMoney(totalPaid + deposits)}</div><div class="lbl">${JX('کل دریافتی (ریال)','Total received (rial)')}</div></div>
+          <div class="report-card unpaid"><div class="num">${formatMoney(balanceDue)}</div><div class="lbl">${JX('مانده بدهی (ریال)','Outstanding balance (rial)')}</div></div>
         </div>
         <div class="cust-profile-dates">
-          <span>اولین خرید: ${fmtDate(records[records.length-1].savedAt)}</span>
-          <span>آخرین خرید: ${fmtDate(records[0].savedAt)}</span>
+          <span>اولین خرید: ${fmtDate(invRecs[invRecs.length-1]?.savedAt)}</span>
+          <span>آخرین خرید: ${fmtDate(invRecs[0]?.savedAt)}</span>
         </div>
         <div class="records-list" style="margin-top:14px;">
           ${records.map(r => {
@@ -2286,6 +2342,7 @@
                 <div class="record-right">
                   ${categoriesOf(r).length ? `<span class="record-category-badge">🏷️ ${escapeHtml(categoriesOf(r).join('، '))}</span>` : ''}
                   <span class="record-amount">${formatMoney(r.total)} ریال</span>
+                  ${r.docType !== 'proforma' ? `<span class="record-sub">${JX('مانده بدهی','Balance due')}: ${formatMoney(r.paidStatus === 'paid' ? 0 : Math.max(0,(Number(r.total)||0)-Math.max(0,Number(r.deposit)||0)))} ریال</span>` : ''}
                   ${quickStatusSelectHtml(r)}
                 </div>
               </div>`;
@@ -2295,8 +2352,11 @@
     `;
   }
 
-  el('customerProfileSearch').addEventListener('input', renderCustomerProfile);
+  el('customerProfileSearch').addEventListener('input', () => { selectedCustomerKey=''; renderCustomerProfile(); });
   el('customerProfileResult').addEventListener('click', (e) => {
+    const choice = e.target.closest('[data-customer-key]');
+    if(choice){ selectedCustomerKey=choice.dataset.customerKey; el('customerProfileSearch').value=choice.querySelector('strong').textContent; renderCustomerProfile(); return; }
+    if(e.target.closest('[data-customer-back]')){ selectedCustomerKey=''; el('customerProfileSearch').value=''; renderCustomerProfile(); return; }
     if(e.target.closest('.quick-status-select') || e.target.closest('[data-convert]')) return;
     const card = e.target.closest('.record-card');
     if(card){
@@ -2439,6 +2499,8 @@
     if(window.InvoiceWorkspace && InvoiceWorkspace.page !== 'editor') InvoiceWorkspace.show('editor',false);
     if(draftController) draftController.suspend(true);
     editingRecordId = record.id;
+    editingBaseRev = record._rev ?? null;
+    hideEditConflict();
     documentSeller = record.sellerSnapshot ? InvoiceDocuments.seller(record.sellerSnapshot) : null;
     currentTaxVersion = record.taxCalculationVersion === 2 ? 2 : 1;
     invoiceBrandFree = !!record.brandFree;
@@ -3229,12 +3291,13 @@
 
   // ---------- ساخت PDF از همین فاکتور (بدون کتابخانهٔ بیرونی) ----------
   // فاکتور با موتور خود مرورگر (برای حروف فارسی و فونت‌ها) به تصویر تبدیل می‌شود و داخل یک PDF تک‌صفحه‌ای A4 قرار می‌گیرد.
-  let fontCssCache = null;
+  const fontCssCache = new Map();
   async function getEmbeddedFontCss(families){
-    if(fontCssCache !== null) return fontCssCache;
+    const cacheKey = families.slice().sort().join("|");
+    if(fontCssCache.has(cacheKey)) return fontCssCache.get(cacheKey);
     let out = '';
     try{
-      const link = document.querySelector('link[href*="fonts.googleapis.com/css2"]');
+      const link = document.querySelector('link[href="fonts/fonts.css"]');
       if(link){
         const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         const timer = ctl ? setTimeout(() => ctl.abort(), 12000) : null;
@@ -3256,7 +3319,7 @@
         const dataCache = new Map();
         for(const f of byKey.values()){
           if(!dataCache.has(f.url)){
-            const buf = new Uint8Array(await (await fetch(f.url, sig)).arrayBuffer());
+            const buf = new Uint8Array(await (await fetch(new URL(f.url, link.href), sig)).arrayBuffer());
             let bin = ''; for(let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
             dataCache.set(f.url, btoa(bin));
           }
@@ -3265,7 +3328,7 @@
         if(timer) clearTimeout(timer);
       }
     }catch(e){ out = ''; }
-    if(out) fontCssCache = out; // اگر نشد (مثلاً آفلاین)، دفعهٔ بعد دوباره تلاش می‌شود
+    if(out) fontCssCache.set(cacheKey, out); // اگر نشد (مثلاً آفلاین)، دفعهٔ بعد دوباره تلاش می‌شود
     return out;
   }
   function pdfRootElement(){
@@ -3286,7 +3349,7 @@
   function pdfPageCss(){
     // قاعده‌هایی که به html/body وابسته‌اند به یک عنصر ساختگی منتقل می‌شوند تا بیرون از صفحهٔ اصلی هم کار کنند
     return Array.from(document.styleSheets).map(sheet => {
-      try{ return Array.from(sheet.cssRules).map(rule => rule.cssText).join('\n'); }catch(e){ return ''; }
+      try{ return Array.from(sheet.cssRules).filter(rule => rule.type !== CSSRule.FONT_FACE_RULE).map(rule => rule.cssText).join('\n'); }catch(e){ return ''; }
     }).join('\n')
       .replace(/html\[dir="(rtl|ltr)"\]/g, '.pdf-root[dir="$1"]')
       .replace(/body\.lang-en/g, '.pdf-root.lang-en');
@@ -3325,6 +3388,7 @@
     if(tface === 'ruqaa') fams.push('Aref Ruqaa');
     if(tface === 'bold' || ['block','ribbon','diag','royal','rail'].includes(sheet.getAttribute('data-template'))) fams.push('Lalezar');
     const fontCss = await getEmbeddedFontCss(fams);
+    if(!fontCss) throw new Error("PDF fonts unavailable");
     const css = pdfPageCss() + '\n' + fontCss;
     const W = 794;
     // ۱) اندازه‌گیری ارتفاع واقعی در یک iframe با عرض ثابت (تا عرض گوشی روی چیدمان اثر نگذارد)
@@ -3916,7 +3980,7 @@
   });
   draftController = InvoiceDrafts.create({
     owner: () => window.Cloud && Cloud.active() ? (window.CloudClient && CloudClient.session() && CloudClient.session().user.id) : 'local',
-    capture: () => lastSaveFingerprint === editorFingerprint() ? null : ({ form:collectFormData(true), recordId:editingRecordId, brandFree:invoiceBrandFree }),
+    capture: () => lastSaveFingerprint === editorFingerprint() ? null : ({ form:collectFormData(true), recordId:editingRecordId, baseRev:editingBaseRev, brandFree:invoiceBrandFree }),
     meaningful: editor => {
       const f = editor.form;
       return !!editor.recordId || [f.custName,f.custPhone,f.custAddress,f.custEconomicId,f.custNationalId,f.custPostalCode,
@@ -3926,9 +3990,10 @@
           it.qty !== 1 || it.useCustomTax || it.warranty) || f.extra.some(it => it.value);
     },
     restore: editor => {
-      const record = Object.assign({}, editor.form, { id:editor.recordId || 'draft', brandFree:editor.brandFree });
+      const record = Object.assign({}, editor.form, { id:editor.recordId || 'draft', _rev:editor.baseRev ?? null, brandFree:editor.brandFree });
       loadRecordIntoForm(record);
       editingRecordId = editor.recordId || null;
+      editingBaseRev = editor.baseRev ?? null;
       if(!editingRecordId) documentSeller = null;
       lastSaveFingerprint = null;
       el('editingBanner').style.display = editingRecordId ? 'flex' : 'none';

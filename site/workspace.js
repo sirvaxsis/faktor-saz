@@ -11,6 +11,8 @@
   const home = document.getElementById('workspaceHome');
   if (!nav || !home) return;
   let active = 'editor';
+  let dashboardPeriod = InvoiceStorage.get('inv_dashboard_period') || 'month';
+  if(!['month','7','30','90','all'].includes(dashboardPeriod)) dashboardPeriod='month';
   function en(){ return document.documentElement.lang === 'en'; }
   const dateNode = document.getElementById('todayDate');
   const clockNode = document.getElementById('todayClock');
@@ -47,7 +49,7 @@
     try { records=JSON.parse(InvoiceStorage.get('inv_records')||'[]'); } catch(e){}
     if(!Array.isArray(records)) records=[];
     const format = new Intl.NumberFormat(en()?'en':'fa-IR');
-    home.innerHTML = '<h2>'+ (en()?'Quick access':'دسترسی سریع') +'</h2><div class="workspace-grid">'+Object.keys(groups).filter(k=>k!=='home').map(key=>`<button type="button" data-page="${key}">${icon(key)}<strong>${title(key)}</strong>${key==='records'?'<small>'+format.format(records.length)+'</small>':''}</button>`).join('')+'</div>' + (active==='home' ? InvoiceDashboard.render(records,en()) : '');
+    home.innerHTML = '<h2>'+ (en()?'Quick access':'دسترسی سریع') +'</h2><div class="workspace-grid">'+Object.keys(groups).filter(k=>k!=='home').map(key=>`<button type="button" data-page="${key}">${icon(key)}<strong>${title(key)}</strong>${key==='records'?'<small>'+format.format(records.length)+'</small>':''}</button>`).join('')+'</div>' + (active==='home' ? InvoiceDashboard.render(records,en(),new Date(),dashboardPeriod) : '');
   }
   function show(page, scroll=true){
     if(!Object.prototype.hasOwnProperty.call(groups,page)) return;
@@ -63,6 +65,7 @@
     if(scroll) window.scrollTo({top:0,behavior:'instant'});
     window.dispatchEvent(new Event('resize'));
   }
+  home.addEventListener('change',event=>{ if(event.target.id==='dashboardPeriod'){ dashboardPeriod=event.target.value; InvoiceStorage.set('inv_dashboard_period',dashboardPeriod); render(); document.getElementById('dashboardPeriod').focus(); } });
   function refresh(){ if(active==='home') render(); }
   document.addEventListener('click',event=>{
     const button=event.target.closest('[data-page]');
