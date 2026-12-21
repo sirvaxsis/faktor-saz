@@ -53,13 +53,13 @@ def fixture():
         return struct.pack('!I',len(data))+kind+data+struct.pack('!I',zlib.crc32(kind+data)&0xffffffff)
     png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('!IIBBBBB',1,1,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(b'\x00\x15\x5e\x75'))+chunk(b'IEND',b'')
     return {'id':'matrix-invoice','invNumber':'1405000123','custName':'مشتری با نام طولانی برای آزمون نمایش صحیح در اندازه‌های مختلف',
-      'custPhone':'09121234567','custAddress':'Address-'+('X'*140),'invDate':'1405/09/22','paidStatus':'unpaid',
+      'custPhone':'09121234567','custLandline':'021-88776655','custAddress':'Address-'+('X'*140),'invDate':'1405/09/22','paidStatus':'unpaid',
       'items':[{'description':'Service-'+('A'*100),'detail':'توضیحات تکمیلی '*12,'qty':123,'unitPrice':987654321,
         'unit':'دستگاه','warranty':'گارانتی دوازده ماهه','useCustomTax':True,'customTaxPercent':10}],
       'total':133629629532,'savedAt':1700000000000,'taxCalculationVersion':2,
       'categories':['دسته‌بندی بسیار طولانی برای نمایش در کارت‌های فاکتور و گزارش'],
       'sellerSnapshot':{'version':1,'fields':{'companyName':'نام شرکت خدماتی با عنوان طولانی برای بررسی قالب‌ها',
-        'companyAddress':'خیابان و نشانی طولانی '+('بلوار نمونه '*14),'companyPhone':'09123456789'},'logo':'data:image/png;base64,'+base64.b64encode(png).decode()}}
+        'companyAddress':'خیابان و نشانی طولانی '+('بلوار نمونه '*14),'companyPhone':'09123456789','companyLandline':'021-12345678'},'logo':'data:image/png;base64,'+base64.b64encode(png).decode()}}
 
 
 def main_app(browser,engine):
@@ -238,6 +238,8 @@ def mobile_pdf(browser,engine):
     page.goto(ui.WEB_URL+'/index.html');page.wait_for_function('!!window.InvoiceEditor')
     page.evaluate("window.__licOn=()=>false")
     page.locator('#custName').fill('محمد رضایی')
+    page.locator('#custLandline').fill('021-88776655')
+    page.locator('#companyLandline').fill('021-12345678')
     page.locator('.it-desc').fill('خدمات و تعمیرات تجهیزات')
     page.locator('.it-price').fill('12345678')
     for width,height,face,tface in [(390,844,'vazir','same'),(844,390,'naskh','nastaliq')]:

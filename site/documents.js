@@ -8,6 +8,8 @@
       'companyCardNumber','companySheba','companyBankName','companyAccountHolder'].forEach(function (key) {
       fields[key] = String(snapshot.fields && snapshot.fields[key] || '').slice(0, 2000);
     });
+    var landline = String(snapshot.fields && snapshot.fields.companyLandline || '').trim().slice(0,32);
+    if(landline) fields.companyLandline = landline;
     return { fields: fields, logo: InvoiceCore.safeLogo(snapshot.logo), showIds: !!snapshot.showIds };
   }
   function compactLogo(url) {

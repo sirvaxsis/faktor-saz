@@ -34,7 +34,7 @@
   ['🏷️ مدیریت دسته‌بندی‌های فاکتور','🏷️ Manage invoice categories'],['🔔 یادآوری سرویس دوره‌ای برای این مشتری','🔔 Periodic service reminder for this customer'],
   ['هر چند ماه یک‌بار','Every how many months'],['مثلاً 6','e.g. 6'],['سررسید سرویس بعدی','Next service due'],['تعداد ماه را وارد کنید','Enter number of months'],['تاریخ فاکتور نامعتبر است','Invalid invoice date'],
   ['این یادآوری فقط داخل همین ابزار~','This reminder is visible only inside this tool (see "Periodic service reminders" below); it is not printed.'],
-  ['👤 اطلاعات مشتری','👤 Customer info'],['نام مشتری','Customer name'],['شماره تماس','Phone'],
+  ['👤 اطلاعات مشتری','👤 Customer info'],['نام مشتری','Customer name'],['شماره تماس','Phone'],['تلفن ثابت (اختیاری)','Landline (optional)'],['تلفن ثابت','Landline'],['مثلاً: ۰۹۱۲۱۲۳۴۵۶۷','e.g. 09121234567'],
   ['همین‌طور که تایپ می‌کنید~','While typing, similar saved customers appear as suggestions; nothing is filled in until you click one.'],
   ['شناسه/شماره ملی (اختیاری)','National ID (optional)'],['شناسه/شماره ملی','National ID'],['نمایش نام «شماره اقتصادی»، «شناسه/شماره ملی»~','Show the customer Economic ID / National ID / Postal code labels on the invoice as blanks even if empty'],
   ['🧰 اقلام فاکتور','🧰 Invoice items'],['شرح کالا/خدمات — تعداد/مقدار~','Description — quantity — unit (optional, e.g. pcs, m, kg) — unit price in'],['ریال','Rial'],
@@ -438,7 +438,7 @@
   // ---------- element refs ----------
   const el = (id) => document.getElementById(id);
   let documentSeller = null, currentTaxVersion = 2, draftController = null, saveInProgress = false, lastSaveFingerprint = null, historyInitialized = false;
-  const companyFields = ['companyName','companyPhone','companyAddress','companyEconomicId','companyNationalId','companyPostalCode','companyCardNumber','companySheba','companyBankName','companyAccountHolder'];
+  const companyFields = ['companyName','companyPhone','companyLandline','companyAddress','companyEconomicId','companyNationalId','companyPostalCode','companyCardNumber','companySheba','companyBankName','companyAccountHolder'];
   let logoDataUrl = InvoiceCore.safeLogo(storage.get('inv_logo'));
 
   // ---------- load persisted company settings ----------
@@ -1157,7 +1157,7 @@
   el('addItemBtn').addEventListener('click', () => { addItemRow(); renderPreview(); });
   addItemRow('', 1, '');
 
-  ['discount','deposit','proformaDays','taxPercent','note','invNumber','invDate','custName','custPhone','custAddress','custEconomicId','custNationalId','custPostalCode','paidStatus'].forEach(id => {
+  ['discount','deposit','proformaDays','taxPercent','note','invNumber','invDate','custName','custPhone','custLandline','custAddress','custEconomicId','custNationalId','custPostalCode','paidStatus'].forEach(id => {
     el(id).addEventListener('input', renderPreview);
     el(id).addEventListener('change', renderPreview);
   });
@@ -1235,6 +1235,7 @@
     const companyName = escapeHtml(seller.fields.companyName || 'نام شرکت شما');
     const companyAddress = escapeHtml(seller.fields.companyAddress || '—');
     const companyPhone = escapeHtml(seller.fields.companyPhone || '—');
+    const companyLandline = seller.fields.companyLandline || '';
     const economicId = seller.fields.companyEconomicId.trim();
     const nationalId = seller.fields.companyNationalId.trim();
     const postalCode = seller.fields.companyPostalCode.trim();
@@ -1267,7 +1268,7 @@
           ${logoHtml}
           <div>
             <div class="inv-brand-name">${companyName}</div>
-            <div class="inv-brand-sub">${companyAddress} &nbsp;|&nbsp; ${companyPhone}</div>
+            <div class="inv-brand-sub">${companyAddress} &nbsp;|&nbsp; ${companyPhone}${companyLandline ? ` &nbsp;|&nbsp; ${JX('تلفن ثابت','Landline')}: <bdi dir="ltr">${escapeHtml(companyLandline)}</bdi>` : ''}</div>
             ${idsRow}
           </div>
         </div>
@@ -1282,6 +1283,7 @@
       <div class="cust-box">
         <div><div class="lbl">نام مشتری</div><div class="val">${escapeHtml(el('custName').value || '—')}</div></div>
         <div><div class="lbl">شماره تماس</div><div class="val">${escapeHtml(el('custPhone').value || '—')}</div></div>
+        ${el('custLandline').value.trim() ? `<div><div class="lbl">تلفن ثابت</div><div class="val"><bdi dir="ltr">${escapeHtml(el('custLandline').value.trim())}</bdi></div></div>` : ''}
         <div style="grid-column:1/-1;"><div class="lbl">آدرس</div><div class="val">${escapeHtml(el('custAddress').value || '—')}</div></div>
         ${custShowEconomic ? `<div><div class="lbl">شماره اقتصادی</div><div class="val">${custEconomicId ? escapeHtml(custEconomicId) : '—'}</div></div>` : ''}
         ${custShowNational ? `<div><div class="lbl">شناسه/شماره ملی</div><div class="val">${custNationalId ? escapeHtml(custNationalId) : '—'}</div></div>` : ''}
@@ -1609,6 +1611,7 @@
     el('invDate').value = todayJalaliString();
     el('custName').value = '';
     el('custPhone').value = '';
+    el('custLandline').value = '';
     el('custAddress').value = '';
     el('custEconomicId').value = '';
     el('custNationalId').value = '';
@@ -1665,9 +1668,7 @@
     // مشتری‌های تکراری را بر اساس شماره تلفن (یا نام، اگر تلفن نداشت) یکی می‌کنیم و آخرین فاکتورشان را نگه می‌داریم
     const byCustomer = new Map();
     loadRecords().forEach(r => {
-      const key = (r.custPhone && r.custPhone.trim())
-        ? 'p:' + normalizeDigits(r.custPhone)
-        : (r.custName && r.custName.trim() ? 'n:' + r.custName.trim().toLowerCase() : null);
+      const key = customerIdentity(r);
       if(!key) return;
       const existing = byCustomer.get(key);
       if(!existing || (r.savedAt || 0) > (existing.savedAt || 0)) byCustomer.set(key, r);
@@ -1675,7 +1676,7 @@
     const matches = Array.from(byCustomer.values()).filter(r =>
       String(r.custName || '').toLowerCase().includes(q) ||
       String(r.custAddress || '').toLowerCase().includes(q) ||
-      (qDigits && normalizeDigits(r.custPhone).includes(qDigits))
+      (qDigits && (normalizeDigits(r.custPhone).includes(qDigits) || normalizeDigits(r.custLandline).includes(qDigits)))
     );
     matches.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
     return matches.slice(0, 6);
@@ -1687,7 +1688,7 @@
     panel.innerHTML = matches.map(r => `
       <div class="customer-suggest-item" data-id="${escapeHtml(r.id)}">
         <div class="cs-name">${escapeHtml(r.custName || 'بدون نام')}</div>
-        <div class="cs-sub">${escapeHtml(r.custPhone || '')}${r.custAddress ? ' · ' + escapeHtml(r.custAddress) : ''}</div>
+        <div class="cs-sub">${escapeHtml(customerPhones(r))}${r.custAddress ? ' · ' + escapeHtml(r.custAddress) : ''}</div>
       </div>`).join('');
     panel.classList.add('open');
   }
@@ -1697,6 +1698,7 @@
   function applyCustomerSuggestion(record){
     el('custName').value = record.custName || '';
     el('custPhone').value = record.custPhone || '';
+    el('custLandline').value = record.custLandline || '';
     el('custAddress').value = record.custAddress || '';
     el('custEconomicId').value = record.custEconomicId || '';
     el('custNationalId').value = record.custNationalId || '';
@@ -1710,9 +1712,11 @@
   el('custName').addEventListener('focus', () => { if(el('custName').value.trim()) renderCustomerSuggestPanel('custNameSuggest', el('custName').value); });
   el('custPhone').addEventListener('input', () => renderCustomerSuggestPanel('custPhoneSuggest', el('custPhone').value));
   el('custPhone').addEventListener('focus', () => { if(el('custPhone').value.trim()) renderCustomerSuggestPanel('custPhoneSuggest', el('custPhone').value); });
+  el('custLandline').addEventListener('input', () => renderCustomerSuggestPanel('custLandlineSuggest', el('custLandline').value));
+  el('custLandline').addEventListener('focus', () => { if(el('custLandline').value.trim()) renderCustomerSuggestPanel('custLandlineSuggest', el('custLandline').value); });
 
   // از mousedown به‌جای click استفاده می‌کنیم تا قبل از بسته‌شدن پنل به‌خاطر blur اجرا شود
-  ['custNameSuggest', 'custPhoneSuggest'].forEach(panelId => {
+  ['custNameSuggest', 'custPhoneSuggest', 'custLandlineSuggest'].forEach(panelId => {
     el(panelId).addEventListener('mousedown', (e) => {
       const item = e.target.closest('.customer-suggest-item');
       if(!item) return;
@@ -1721,14 +1725,16 @@
       if(record) applyCustomerSuggestion(record);
       hideCustomerSuggestPanel('custNameSuggest');
       hideCustomerSuggestPanel('custPhoneSuggest');
+      hideCustomerSuggestPanel('custLandlineSuggest');
     });
   });
   document.addEventListener('click', (e) => {
     if(!e.target.closest('#custName') && !e.target.closest('#custNameSuggest')) hideCustomerSuggestPanel('custNameSuggest');
     if(!e.target.closest('#custPhone') && !e.target.closest('#custPhoneSuggest')) hideCustomerSuggestPanel('custPhoneSuggest');
+    if(!e.target.closest('#custLandline') && !e.target.closest('#custLandlineSuggest')) hideCustomerSuggestPanel('custLandlineSuggest');
   });
   document.addEventListener('keydown', (e) => {
-    if(e.key === 'Escape'){ hideCustomerSuggestPanel('custNameSuggest'); hideCustomerSuggestPanel('custPhoneSuggest'); }
+    if(e.key === 'Escape'){ hideCustomerSuggestPanel('custNameSuggest'); hideCustomerSuggestPanel('custPhoneSuggest'); hideCustomerSuggestPanel('custLandlineSuggest'); }
   });
 
   document.addEventListener('click', (e) => {
@@ -1860,7 +1866,7 @@
         <div class="record-card" data-id="${escapeHtml(r.id)}">
           <div class="record-main">
             <div class="record-title">${docLabel(r)} ${escapeHtml(r.invNumber || '—')} — ${escapeHtml(r.custName || 'بدون نام')}</div>
-            <div class="record-sub">${escapeHtml(r.custPhone || '')} · تا ${toFa(daysLeft)} روز دیگر قابل بازگردانی</div>
+            <div class="record-sub">${escapeHtml(customerPhones(r))} · تا ${toFa(daysLeft)} روز دیگر قابل بازگردانی</div>
           </div>
           <div class="record-right">
             <span class="record-amount">${formatMoney(r.total)} ریال</span>
@@ -1881,6 +1887,7 @@
       categories: getSelectedCategories(),
       custName: el('custName').value.trim(),
       custPhone: el('custPhone').value.trim(),
+      ...(el('custLandline').value.trim() ? {custLandline:el('custLandline').value.trim()} : {}),
       custAddress: el('custAddress').value.trim(),
       custEconomicId: el('custEconomicId').value.trim(),
       custNationalId: el('custNationalId').value.trim(),
@@ -2019,10 +2026,12 @@
       String(r.invNumber||'').toLowerCase().includes(qText) ||
       String(r.custName||'').toLowerCase().includes(qText) ||
       String(r.custPhone||'').toLowerCase().includes(qText) ||
+      String(r.custLandline||'').toLowerCase().includes(qText) ||
       String(r.custAddress||'').toLowerCase().includes(qText) ||
       (qDigits && (
         normalizeDigits(r.invNumber).includes(qDigits) ||
         normalizeDigits(r.custPhone).includes(qDigits) ||
+        normalizeDigits(r.custLandline).includes(qDigits) ||
         normalizeDigits(r.custAddress).includes(qDigits) ||
         normalizeDigits(r.total).includes(qDigits)
       ))
@@ -2060,7 +2069,7 @@
         <div class="record-card${overdue ? ' overdue' : ''}" data-id="${escapeHtml(r.id)}">
           <div class="record-main">
             <div class="record-title">${docLabel(r)} ${escapeHtml(r.invNumber || '—')} — ${escapeHtml(r.custName || 'بدون نام')}</div>
-            <div class="record-sub">${escapeHtml(r.custPhone || '')}${r.custAddress ? ' · ' + escapeHtml(r.custAddress) : ''}</div>
+            <div class="record-sub">${escapeHtml(customerPhones(r))}${r.custAddress ? ' · ' + escapeHtml(r.custAddress) : ''}</div>
             <div class="record-edit-meta">${InvoiceHistory.render(r, historyOptions(false))}</div>
             <div class="sync-status" data-sync-id="${escapeHtml(r.id)}">${escapeHtml(window.Cloud && Cloud.recordSyncStatus ? Cloud.recordSyncStatus(r) : JX('روی دستگاه','On device'))}</div>
           </div>
@@ -2094,7 +2103,7 @@
         <div class="record-card overdue" data-id="${escapeHtml(r.id)}">
           <div class="record-main">
             <div class="record-title">${docLabel(r)} ${escapeHtml(r.invNumber || '—')} — ${escapeHtml(r.custName || 'بدون نام')}</div>
-            <div class="record-sub">${escapeHtml(r.custPhone || '')}${r.custAddress ? ' · ' + escapeHtml(r.custAddress) : ''}</div>
+            <div class="record-sub">${escapeHtml(customerPhones(r))}${r.custAddress ? ' · ' + escapeHtml(r.custAddress) : ''}</div>
           </div>
           <div class="record-right">
             <span class="record-amount">${formatMoney(r.total)} ریال</span>
@@ -2142,7 +2151,7 @@
         <div class="${cardClass}" data-id="${escapeHtml(r.id)}">
           <div class="record-main">
             <div class="record-title">${escapeHtml(r.custName || 'بدون نام')} — ${docLabel(r)} ${escapeHtml(r.invNumber || '—')}</div>
-            <div class="record-sub">${escapeHtml(r.custPhone || '')} · سررسید سرویس بعدی: ${escapeHtml(r.nextServiceDate || '—')}</div>
+            <div class="record-sub">${escapeHtml(customerPhones(r))} · سررسید سرویس بعدی: ${escapeHtml(r.nextServiceDate || '—')}</div>
           </div>
           <div class="record-right">
             ${badgeHtml}
@@ -2252,7 +2261,13 @@
   // ---------- customer profile (lookup by name, phone, or address) ----------
   let selectedCustomerKey = '';
   function customerIdentity(record){
-    return normalizeDigits(record.custPhone) || String(record.custName || '').trim().toLowerCase();
+    const mobile = normalizeDigits(record.custPhone);
+    const landline = normalizeDigits(record.custLandline);
+    const name = String(record.custName || '').trim().toLowerCase();
+    return mobile || (landline ? 'landline:' + landline + ':' + name : name);
+  }
+  function customerPhones(record){
+    return [record.custPhone,record.custLandline].filter(Boolean).join(' · ');
   }
   function customerDirectory(records){
     const grouped = new Map();
@@ -2268,7 +2283,7 @@
       }
     }
     return '<div class="customer-directory">' + [...grouped.entries()].sort((a,b)=>(b[1].record.savedAt||0)-(a[1].record.savedAt||0)).slice(0,50).map(([key,entry]) =>
-      `<button type="button" class="customer-directory-card" data-customer-key="${escapeHtml(key)}"><strong>${escapeHtml(entry.record.custName||'—')}</strong><span>${escapeHtml(entry.record.custPhone||'')}</span><small>${JX('تعداد فاکتور','Invoices')}: ${toFa(entry.count)} · ${JX('مانده بدهی','Balance due')}: ${formatMoney(entry.balance)} ${JX('ریال','rial')}</small></button>`
+      `<button type="button" class="customer-directory-card" data-customer-key="${escapeHtml(key)}"><strong>${escapeHtml(entry.record.custName||'—')}</strong><span>${escapeHtml(customerPhones(entry.record))}</span><small>${JX('تعداد فاکتور','Invoices')}: ${toFa(entry.count)} · ${JX('مانده بدهی','Balance due')}: ${formatMoney(entry.balance)} ${JX('ریال','rial')}</small></button>`
     ).join('') + '</div>';
   }
   function renderCustomerProfile(){
@@ -2283,6 +2298,7 @@
     const records = loadRecords().filter(r => selectedCustomerKey ? customerIdentity(r) === selectedCustomerKey :
       (qDigits && (
         normalizeDigits(r.custPhone).includes(qDigits) ||
+        normalizeDigits(r.custLandline).includes(qDigits) ||
         normalizeDigits(r.custAddress).includes(qDigits)
       )) ||
       String(r.custName || '').toLowerCase().includes(qText) ||
@@ -2315,7 +2331,7 @@
           <button type="button" class="btn outline sm" data-customer-back>${JX('همه مشتریان','All customers')}</button>
           <div>
             <div class="cust-profile-name">${escapeHtml(latest.custName || 'بدون نام')}</div>
-            <div class="cust-profile-sub">${escapeHtml(latest.custPhone || '')}${latest.custAddress ? ' · ' + escapeHtml(latest.custAddress) : ''}</div>
+            <div class="cust-profile-sub">${escapeHtml(customerPhones(latest))}${latest.custAddress ? ' · ' + escapeHtml(latest.custAddress) : ''}</div>
           </div>
         </div>
         <div class="report-grid" style="margin-top:14px;">
@@ -2523,6 +2539,7 @@
     renderCategoryButtons();
     el('custName').value = record.custName || '';
     el('custPhone').value = record.custPhone || '';
+    el('custLandline').value = record.custLandline || '';
     el('custAddress').value = record.custAddress || '';
     el('custEconomicId').value = record.custEconomicId || '';
     el('custNationalId').value = record.custNationalId || '';
@@ -3216,11 +3233,11 @@
     const lat = (v) => toLatin(v || '');
     const numOrStr = (v) => { const d = normalizeDigits(v); return (d && /^\d{1,15}$/.test(d)) ? Number(d) : lat(v); };
     const stLabel = (st) => st === 'paid' ? LX('پرداخت‌شده', 'Paid') : st === 'unpaid' ? LX('پرداخت‌نشده', 'Unpaid') : LX('در انتظار', 'Pending');
-    const rows1 = [[LX('شماره فاکتور','Invoice no.'), LX('تاریخ فاکتور','Invoice date'), LX('مشتری','Customer'), LX('تلفن','Phone'), LX('آدرس','Address'), LX('دسته‌بندی','Category'), LX('وضعیت پرداخت','Payment status'), LX('جمع اقلام (ریال)','Items total (Rial)'), LX('تخفیف (ریال)','Discount (Rial)'), LX('مالیات (ریال)','Tax (Rial)'), LX('مبلغ نهایی (ریال)','Final amount (Rial)'), LX('سود خالص (ریال)','Net profit (Rial)'), LX('تاریخ ثبت','Saved on'), LX('نوع سند','Document type'), LX('مشخصات اختصاصی','Custom details'), LX('بیعانه (ریال)','Deposit (Rial)')]];
+    const rows1 = [[LX('شماره فاکتور','Invoice no.'), LX('تاریخ فاکتور','Invoice date'), LX('مشتری','Customer'), LX('تلفن','Phone'), LX('آدرس','Address'), LX('دسته‌بندی','Category'), LX('وضعیت پرداخت','Payment status'), LX('جمع اقلام (ریال)','Items total (Rial)'), LX('تخفیف (ریال)','Discount (Rial)'), LX('مالیات (ریال)','Tax (Rial)'), LX('مبلغ نهایی (ریال)','Final amount (Rial)'), LX('سود خالص (ریال)','Net profit (Rial)'), LX('تاریخ ثبت','Saved on'), LX('نوع سند','Document type'), LX('مشخصات اختصاصی','Custom details'), LX('بیعانه (ریال)','Deposit (Rial)'), LX('تلفن ثابت مشتری','Customer landline'), LX('تلفن ثابت شرکت','Company landline')]];
     const rows2 = [[LX('شماره فاکتور','Invoice no.'), LX('مشتری','Customer'), LX('ردیف','No.'), LX('شرح','Description'), LX('جزئیات','Details'), LX('تعداد','Qty'), LX('واحد','Unit'), LX('مبلغ واحد (ریال)','Unit price (Rial)'), LX('قیمت کل (ریال)','Line total (Rial)'), LX('مالیات ردیف (ریال)','Row tax (Rial)'), LX('گارانتی','Warranty')]];
     list.slice().reverse().forEach(r => {
       const t = recordTotals(r);
-      rows1.push([numOrStr(r.invNumber), lat(r.invDate), r.custName || '', lat(r.custPhone), r.custAddress || '', categoriesOf(r).join('، '), stLabel(r.paidStatus), t.sub, t.disc, t.tax, Number(r.total) || 0, Number(r.netProfit) || 0, r.savedAt ? lat(toJalaliInputValue(new Date(r.savedAt))) : '', ((r.docType === 'proforma') ? LX('پیش\u200cفاکتور','Proforma') : LX('فاکتور','Invoice')), (r.extra || []).map(x => ((LANG === 'en' && x.label_en) ? x.label_en : x.label) + ': ' + x.value).join(' | '), Number(r.deposit) || 0]);
+      rows1.push([numOrStr(r.invNumber), lat(r.invDate), r.custName || '', lat(r.custPhone), r.custAddress || '', categoriesOf(r).join('، '), stLabel(r.paidStatus), t.sub, t.disc, t.tax, Number(r.total) || 0, Number(r.netProfit) || 0, r.savedAt ? lat(toJalaliInputValue(new Date(r.savedAt))) : '', ((r.docType === 'proforma') ? LX('پیش\u200cفاکتور','Proforma') : LX('فاکتور','Invoice')), (r.extra || []).map(x => ((LANG === 'en' && x.label_en) ? x.label_en : x.label) + ': ' + x.value).join(' | '), Number(r.deposit) || 0, lat(r.custLandline), lat(r.sellerSnapshot?.fields?.companyLandline)]);
       const taxP = Math.max(0, Number(r.taxPercent) || 0);
       (r.items || []).forEach((it, i) => {
         const lineTotal = (Number(it.qty) || 0) * (Number(it.unitPrice) || 0);
@@ -3229,7 +3246,7 @@
       });
     });
     const bytes = buildXlsx([
-      { name: LX('فاکتورها', 'Invoices'), rows: rows1, moneyCols: [7, 8, 9, 10, 11, 15], widths: [12, 13, 22, 15, 34, 20, 14, 16, 14, 14, 16, 16, 13, 12, 34, 14] },
+      { name: LX('فاکتورها', 'Invoices'), rows: rows1, moneyCols: [7, 8, 9, 10, 11, 15], widths: [12, 13, 22, 15, 34, 20, 14, 16, 14, 14, 16, 16, 13, 12, 34, 14, 18, 18] },
       { name: LX('اقلام', 'Items'), rows: rows2, moneyCols: [7, 8, 9], widths: [12, 22, 6, 36, 26, 9, 10, 16, 16, 16, 14] },
     ]);
     const blob = new Blob([bytes], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -3283,6 +3300,7 @@
     }
     if(el('note').value.trim()) L.push('', LX('توضیحات: ', 'Notes: ') + el('note').value.trim());
     if(seller.fields.companyPhone.trim()) L.push('', '📞 ' + seller.fields.companyPhone.trim());
+    if(seller.fields.companyLandline) L.push(LX('تلفن ثابت: ', 'Landline: ') + seller.fields.companyLandline);
     return L.join('\n');
   }
   const shareOverlay = el('shareOverlay');
@@ -3993,7 +4011,7 @@
     capture: () => lastSaveFingerprint === editorFingerprint() ? null : ({ form:collectFormData(true), recordId:editingRecordId, baseRev:editingBaseRev, brandFree:invoiceBrandFree }),
     meaningful: editor => {
       const f = editor.form;
-      return !!editor.recordId || [f.custName,f.custPhone,f.custAddress,f.custEconomicId,f.custNationalId,f.custPostalCode,
+      return !!editor.recordId || [f.custName,f.custPhone,f.custLandline,f.custAddress,f.custEconomicId,f.custNationalId,f.custPostalCode,
         f.internalNote,f.discount,f.deposit,f.netProfit,f.taxPercent].some(Boolean) ||
         f.note !== (storage.get('inv_default_note') || '') ||
         f.items.length !== 1 || f.items.some(it => it.description || it.detail || it.unit || it.unitPrice ||

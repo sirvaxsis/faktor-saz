@@ -328,8 +328,12 @@
             <input type="text" id="companyName" placeholder="مثلاً: شرکت خدمات کولر گازی برتر">
           </div>
           <div class="field">
-            <label for="companyPhone">تلفن</label>
-            <input type="text" id="companyPhone" placeholder="مثلاً: ۰۲۱-۸۸۷۷۶۶۵۵">
+            <label for="companyPhone">شماره تماس</label>
+            <input type="text" id="companyPhone" inputmode="tel" placeholder="مثلاً: ۰۹۱۲۱۲۳۴۵۶۷">
+          </div>
+          <div class="field">
+            <label for="companyLandline">تلفن ثابت (اختیاری)</label>
+            <input type="tel" id="companyLandline" dir="ltr" inputmode="tel" maxlength="32" placeholder="مثلاً: ۰۲۱-۸۸۷۷۶۶۵۵">
           </div>
           <div class="field">
             <label for="companyAddress">آدرس</label>
@@ -473,6 +477,11 @@
               <input type="text" id="custPhone" inputmode="numeric" autocomplete="off">
               <div class="customer-suggest-panel" id="custPhoneSuggest"></div>
             </div>
+          </div>
+          <div class="field" style="position:relative;">
+            <label for="custLandline">تلفن ثابت (اختیاری)</label>
+            <input type="tel" id="custLandline" dir="ltr" inputmode="tel" maxlength="32" autocomplete="off" placeholder="مثلاً: ۰۲۱-۸۸۷۷۶۶۵۵">
+            <div class="customer-suggest-panel" id="custLandlineSuggest"></div>
           </div>
           <div class="hint">همین‌طور که تایپ می‌کنید، اگر مشتری مشابهی قبلاً ثبت شده باشد، به‌عنوان پیشنهاد زیر همین کادر نشان داده می‌شود؛ تا خودتان روی پیشنهاد کلیک نکنید، هیچ فیلدی خودکار پر نمی‌شود.</div>
           <div class="field">

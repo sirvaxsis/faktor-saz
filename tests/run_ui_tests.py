@@ -135,6 +135,8 @@ def make_invoice(pg, tag):
     pg.wait_for_timeout(150)
     pg.fill('#custName', 'مشتری ' + tag)
     pg.fill('#custPhone', '0912' + str(abs(hash(tag)) % 10**7).zfill(7))
+    pg.fill('#custLandline','021-88776655')
+    pg.fill('#companyLandline','021-12345678')
     pg.fill('.item-row .it-desc', 'سرویس ' + tag)
     pg.fill('.item-row .it-price', '1000')
     pg.click('#shareBtn')
@@ -219,6 +221,7 @@ def run(browser):
     wait_logged(pg2)
     pg2.wait_for_function("(JSON.parse(localStorage.getItem('inv_records')||'[]')).length === 5", timeout=15000)
     check('4a: second device/incognito sees the same 5 invoices', True)
+    check('Landlines are synced with invoices to the second device',pg2.evaluate("JSON.parse(InvoiceStorage.get('inv_records')).every(r=>r.custLandline==='021-88776655' && r.sellerSnapshot.fields.companyLandline==='021-12345678')"))
     r6b = make_invoice(pg2, 'B6')
     check('4b: quota is per account — 6th still blocked on the other device', r6b == 'paywall', r6b)
 

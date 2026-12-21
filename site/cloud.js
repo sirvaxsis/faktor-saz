@@ -207,7 +207,7 @@
   var suppressSettings = false;
   var captchaToken = '';
 
-  var SYNC_KEYS = ['inv_companyName','inv_companyPhone','inv_companyAddress','inv_companyEconomicId','inv_companyNationalId','inv_companyPostalCode','inv_companyCardNumber','inv_companySheba','inv_companyBankName','inv_companyAccountHolder',
+  var SYNC_KEYS = ['inv_companyName','inv_companyPhone','inv_companyLandline','inv_companyAddress','inv_companyEconomicId','inv_companyNationalId','inv_companyPostalCode','inv_companyCardNumber','inv_companySheba','inv_companyBankName','inv_companyAccountHolder',
     'inv_logo','inv_alwaysShowIds','inv_alwaysShowCustIds','inv_design','inv_saved_palettes','inv_presets_base','inv_presets_removed','inv_categories_base','inv_categories_removed',
     'inv_job','inv_job_label','inv_app_title','inv_default_note','inv_default_reminder_months','inv_default_reminder_on','inv_show_vat_column','inv_show_unit_column','inv_show_row_total_column',
     'inv_profiles','inv_last_number','inv_last_pf','inv_overdue_days','inv_reminder_lead_days','inv_custom_pdf_name_on','inv_show_edit_history'];
