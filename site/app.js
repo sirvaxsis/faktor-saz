@@ -1205,7 +1205,7 @@
     const showWarranty = t.items.some(it => it.warranty);
     // Distribute the complete set of visible columns within the page width.
     // Fixed pixel widths used to add up to more than a narrow invoice could hold.
-    const columnTotal = 4 + 30 + 7 + (showUnit?7:0) + 14 + 14 + (showVat?12:0) + (showRowTotal?14:0) + (showWarranty?10:0);
+    const columnTotal = 7 + 30 + 7 + (showUnit?7:0) + 14 + 14 + (showVat?12:0) + (showRowTotal?14:0) + (showWarranty?10:0);
     const columnWidth = weight => (100 * weight / columnTotal).toFixed(4) + '%';
     const isPf = el('docType').value === 'proforma';
     const pfDays = Math.max(0, Number(el('proformaDays').value) || 0);
@@ -1292,7 +1292,7 @@
       <table class="inv-table">
         <thead>
           <tr>
-            <th style="width:${columnWidth(4)};">ردیف</th>
+            <th style="width:${columnWidth(7)};">ردیف</th>
             <th style="width:${columnWidth(30)};">شرح کالا / خدمات</th>
             <th style="width:${columnWidth(7)};">تعداد / مقدار</th>
             ${showUnit ? `<th style="width:${columnWidth(7)};">واحد</th>` : ''}
@@ -1557,7 +1557,7 @@
       lastSaveFingerprint = editorFingerprint();
       if(draftController) draftController.clear();
       editorStatus('registered');
-      showToast(JX('فاکتور با موفقیت ذخیره شد','Invoice saved successfully'),'success');
+      if(options.force) showToast(JX('فاکتور با موفقیت ذخیره شد','Invoice saved successfully'),'success');
       renderPreview();
       return true;
     }catch(error){
@@ -3302,7 +3302,9 @@
         const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         const timer = ctl ? setTimeout(() => ctl.abort(), 12000) : null;
         const sig = ctl ? { signal: ctl.signal } : {};
-        const cssText = await (await fetch(link.href, sig)).text();
+        const cssResponse = await fetch(link.href, sig);
+        if(!cssResponse.ok) throw new Error("Font stylesheet unavailable");
+        const cssText = await cssResponse.text();
         const blocks = cssText.match(/@font-face\s*\{[^}]*\}/g) || [];
         const byKey = new Map();
         blocks.forEach(b => {
@@ -3319,7 +3321,9 @@
         const dataCache = new Map();
         for(const f of byKey.values()){
           if(!dataCache.has(f.url)){
-            const buf = new Uint8Array(await (await fetch(new URL(f.url, link.href), sig)).arrayBuffer());
+            const response = await fetch(new URL(f.url, link.href), sig);
+            if(!response.ok) throw new Error("Font file unavailable");
+            const buf = new Uint8Array(await response.arrayBuffer());
             let bin = ''; for(let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
             dataCache.set(f.url, btoa(bin));
           }
@@ -3342,7 +3346,8 @@
     root.id = 'pdfRoot';
     root.className = 'pdf-root' + (LANG === 'en' ? ' lang-en' : '');
     root.setAttribute('dir', dir);
-    root.setAttribute('style', "width:794px;box-sizing:border-box;padding:38px;background:#fff;color:#111;font-family:'Vazirmatn',Tahoma,sans-serif;direction:" + dir + ";--ink:#111111;--muted:#5b6b6e;--line:#dcdcdc;--line-soft:#eeeeee;--bg:#f5f5f4;--panel:#ffffff;--warn:#b3261e;--ok:#2f8a4e;--accent:#111111;--accent-text:#ffffff;");
+    root.setAttribute('lang', LANG === 'en' ? 'en' : 'fa');
+    root.setAttribute('style', "width:794px;box-sizing:border-box;padding:38px;background:#fff;color:#111;font-family:'Vazirmatn',Tahoma,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%;direction:" + dir + ";--ink:#111111;--muted:#5b6b6e;--line:#dcdcdc;--line-soft:#eeeeee;--bg:#f5f5f4;--panel:#ffffff;--warn:#b3261e;--ok:#2f8a4e;--accent:#111111;--accent-text:#ffffff;");
     root.appendChild(clone);
     return root;
   }
@@ -3387,6 +3392,7 @@
     if(tface === 'nastaliq') fams.push('Noto Nastaliq Urdu');
     if(tface === 'ruqaa') fams.push('Aref Ruqaa');
     if(tface === 'bold' || ['block','ribbon','diag','royal','rail'].includes(sheet.getAttribute('data-template'))) fams.push('Lalezar');
+    const root = pdfRootElement();
     const fontCss = await getEmbeddedFontCss(fams);
     if(!fontCss) throw new Error("PDF fonts unavailable");
     const css = pdfPageCss() + '\n' + fontCss;
@@ -3398,14 +3404,18 @@
     document.body.appendChild(ifr);
     let h = 0;
     try{
-      const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + css.replace(/<\/style/gi, '<\\/style') + '</style></head><body style="margin:0;background:#fff !important;min-height:0 !important;">' + pdfRootElement().outerHTML + '</body></html>';
+      const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + css.replace(/<\/style/gi, '<\\/style') + '</style></head><body style="margin:0;background:#fff !important;min-height:0 !important;">' + root.outerHTML + '</body></html>';
       await new Promise((res) => { ifr.onload = res; ifr.srcdoc = html; setTimeout(res, 4000); });
-      try{ await Promise.race([ifr.contentDocument.fonts.ready, new Promise(r => setTimeout(r, 3000))]); }catch(e){}
-      h = Math.ceil(ifr.contentDocument.getElementById('pdfRoot').getBoundingClientRect().height);
+      const frameDoc = ifr.contentDocument;
+      const frameRoot = frameDoc.getElementById('pdfRoot');
+      if(!frameRoot) throw new Error('PDF document unavailable');
+      // Trigger layout before waiting for fonts, including the selected title face.
+      frameRoot.getBoundingClientRect();
+      await Promise.race([frameDoc.fonts.ready, new Promise((resolve,reject) => setTimeout(()=>reject(new Error('PDF fonts timed out')),5000))]);
+      h = Math.ceil(Math.max(frameRoot.getBoundingClientRect().height,frameRoot.scrollHeight)) + 8;
     } finally { ifr.remove(); }
     if(!(h > 100)) throw new Error('measure');
     // ۲) تبدیل به SVG و سپس بوم (canvas)
-    const root = pdfRootElement();
     const st = document.createElement('style'); st.textContent = css; root.insertBefore(st, root.firstChild);
     const xhtml = new XMLSerializer().serializeToString(root);
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + h + '" viewBox="0 0 ' + W + ' ' + h + '"><foreignObject x="0" y="0" width="' + W + '" height="' + h + '">' + xhtml + '</foreignObject></svg>';

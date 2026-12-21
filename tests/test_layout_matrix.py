@@ -193,7 +193,43 @@ def keyboard(browser,engine):
     settle(page)
     state=page.locator('#shareOverlay .lic-card').evaluate('e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,bottom:r.bottom}}')
     verify(f'{engine}/notch safe area',state['left']>=44 and state['top']>=44 and state['bottom']<=810,state)
+    page.evaluate("document.getElementById('shareOverlay').classList.remove('open');InvoiceWorkspace.show('home',false)");settle(page)
+    state=page.evaluate("() => ({nav:document.getElementById('workspaceNav').getBoundingClientRect().height,padding:parseFloat(getComputedStyle(document.body).paddingBottom),font:parseFloat(getComputedStyle(document.getElementById('dashboardPeriod')).fontSize),home:document.querySelector('.workspace-home .workspace-grid').getBoundingClientRect().left})")
+    verify(f'{engine}/safe-area navigation does not cover content',state['padding']>=state['nav'] and state['home']>=44,state)
+    verify(f'{engine}/financial filter avoids input auto zoom',state['font']>=16,state)
+    page.evaluate("document.getElementById('editConflict').hidden=false;InvoiceWorkspace.show('settings',false)")
+    verify(f'{engine}/conflict notice remains in invoice workspace',not page.locator('#editConflict').is_visible())
+    page.evaluate("InvoiceWorkspace.show('editor',false)")
+    verify(f'{engine}/conflict notice remains visible for invoice',page.locator('#editConflict').is_visible())
     verify(f'{engine}/keyboard/no script errors',not page._errors,page._errors)
+    ctx.close()
+
+
+def mobile_pdf(browser,engine):
+    ctx,page=ui.newpage(browser,service_workers='block',has_touch=True,device_scale_factor=3,is_mobile=engine!='firefox')
+    page.route('**/cloud-config.js',lambda r:r.fulfill(content_type='application/javascript',body='window.CLOUD_CONFIG={};'))
+    ctx.add_init_script('''localStorage.setItem("inv_job","general");
+      Object.defineProperty(navigator,"canShare",{value:()=>true});
+      Object.defineProperty(navigator,"share",{value:async data=>{window.__sharedFile=data.files[0];}});''')
+    page.set_viewport_size({'width':390,'height':844})
+    page.goto(ui.WEB_URL+'/index.html');page.wait_for_function('!!window.InvoiceEditor')
+    page.evaluate("window.__licOn=()=>false")
+    page.locator('#custName').fill('محمد رضایی')
+    page.locator('.it-desc').fill('خدمات و تعمیرات تجهیزات')
+    page.locator('.it-price').fill('12345678')
+    for width,height,face,tface in [(390,844,'vazir','same'),(844,390,'naskh','nastaliq')]:
+        page.set_viewport_size({'width':width,'height':height})
+        page.evaluate("d=>window.__invSetDesign({...window.__invDesign(),face:d[0],tface:d[1]})",[face,tface])
+        page.locator('#shareBtn').click(force=True)
+        page.wait_for_function("!document.getElementById('sharePdfBtn').disabled",timeout=30000)
+        page.locator('#sharePdfBtn').click()
+        page.wait_for_function('!!window.__sharedFile')
+        payload=page.evaluate("async ()=>{const f=window.__sharedFile;return {type:f.type,bytes:Array.from(new Uint8Array(await f.arrayBuffer()))}}")
+        with page.expect_download() as download: page.locator('#downloadPdfBtn').click()
+        pdf=Path(download.value.path()).read_bytes()
+        verify(f'{engine}/mobile PDF/{width}x{height}/{face}/{tface}',payload['type']=='application/pdf' and pdf==bytes(payload['bytes']) and pdf.startswith(b'%PDF-') and len(pdf)>2000)
+        page.keyboard.press('Escape')
+    verify(f'{engine}/mobile PDF/no script errors',not page._errors,page._errors)
     ctx.close()
 
 
@@ -232,7 +268,7 @@ def main():
             engines=os.environ.get('LAYOUT_ENGINES','chromium').split(',')
             for engine in engines:
                 browser=getattr(p,engine).launch(**({'channel':os.environ.get('PLAYWRIGHT_CHANNEL')} if engine=='chromium' and os.environ.get('PLAYWRIGHT_CHANNEL') else {}))
-                main_app(browser,engine);online_dialogs(browser,engine);keyboard(browser,engine);admin(browser,engine)
+                main_app(browser,engine);online_dialogs(browser,engine);keyboard(browser,engine);mobile_pdf(browser,engine);admin(browser,engine)
                 browser.close()
     finally:
         for process in processes:process.terminate()
