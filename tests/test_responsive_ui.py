@@ -39,12 +39,12 @@ def run(browser):
                     const r=e.getBoundingClientRect();
                     return r.width>0 && r.height>0 && (r.left < -2 || r.right > width+2);
                   });
-                  const buttons=[...document.querySelectorAll('.action-btns .btn')].map(e=>e.getBoundingClientRect());
+                  const buttons=[...document.querySelectorAll('.action-btns .btn')].map(e=>e.getBoundingClientRect()).filter(r=>r.width>0 && r.height>0);
                   const overlap=buttons.some((a,i)=>buttons.slice(i+1).some(b=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+1 && Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1));
                   const sheet=document.getElementById('invoiceSheet');
                   return {width,scroll:document.documentElement.scrollWidth,bad:nodes.map(e=>e.id||e.className),overlap,
                     actionPosition:getComputedStyle(document.querySelector('.sticky-actions')).position,
-                    buttonMinimum:Math.min(...buttons.map(r=>r.height)),
+                    buttonMinimum:buttons.length ? Math.min(...buttons.map(r=>r.height)) : 0,
                     sheetWidth:sheet.clientWidth,sheetScroll:sheet.scrollWidth,
                     tools:[...document.querySelectorAll('.app-tools button')].filter(e=>getComputedStyle(e).display!=='none').map(e=>getComputedStyle(e).position)};
                 }""")
