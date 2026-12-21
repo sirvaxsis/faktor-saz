@@ -1282,8 +1282,7 @@
 
       <div class="cust-box">
         <div><div class="lbl">نام مشتری</div><div class="val">${escapeHtml(el('custName').value || '—')}</div></div>
-        <div><div class="val"><span class="lbl">${JX('همراه','Mobile')}:</span> <bdi dir="ltr">${escapeHtml(el('custPhone').value || '—')}</bdi></div></div>
-        ${el('custLandline').value.trim() ? `<div><div class="val"><span class="lbl">${JX('ثابت','Landline')}:</span> <bdi dir="ltr">${escapeHtml(el('custLandline').value.trim())}</bdi></div></div>` : ''}
+        <div><div class="lbl">شماره تماس</div><div class="val">${[el('custPhone').value.trim(),el('custLandline').value.trim()].filter(Boolean).map(phone=>`<bdi dir="ltr">${escapeHtml(phone)}</bdi>`).join(' · ') || '—'}</div></div>
         <div style="grid-column:1/-1;"><div class="lbl">آدرس</div><div class="val">${escapeHtml(el('custAddress').value || '—')}</div></div>
         ${custShowEconomic ? `<div><div class="lbl">شماره اقتصادی</div><div class="val">${custEconomicId ? escapeHtml(custEconomicId) : '—'}</div></div>` : ''}
         ${custShowNational ? `<div><div class="lbl">شناسه/شماره ملی</div><div class="val">${custNationalId ? escapeHtml(custNationalId) : '—'}</div></div>` : ''}
