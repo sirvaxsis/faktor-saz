@@ -3736,7 +3736,19 @@
   (function setupInstall(){
     const isHttp = /^https?:$/.test(location.protocol);
     if(isHttp && 'serviceWorker' in navigator){
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+      let registration;
+      let lastUpdate = 0;
+      const checkUpdate = () => {
+        if(!registration || navigator.onLine === false || Date.now()-lastUpdate < 60000) return;
+        lastUpdate = Date.now();
+        registration.update().catch(() => { lastUpdate = 0; });
+      };
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(reg => {
+        registration = reg;
+        checkUpdate();
+      }).catch(() => {}));
+      window.addEventListener('online', checkUpdate);
+      document.addEventListener('visibilitychange', () => { if(!document.hidden) checkUpdate(); });
     }
     const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
     if(!isHttp || standalone) return; // روی file:// یا وقتی همین حالا نصب‌شده اجرا می‌شود، چیزی نشان نده

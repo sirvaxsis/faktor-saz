@@ -130,10 +130,19 @@ def run(browser):
     page.wait_for_function('!!window.InvoiceEditor')
     page.wait_for_function("document.getElementById('appStartup') === null")
     check('E18: startup releases the interface after initialization', page.locator('#newInvoiceBtn').is_enabled())
+    page.wait_for_function('!!navigator.serviceWorker.controller')
+    # A previous root URL may contain stale HTML. All main-page URLs must use
+    # the current canonical index during offline startup.
+    page.evaluate("""async () => {
+      const key=(await caches.keys()).find(k=>k.startsWith('factor-'));
+      const cache=await caches.open(key);
+      await cache.put('./',new Response('<html><body>old root</body></html>',{headers:{'Content-Type':'text/html'}}));
+    }""")
     page.context.set_offline(True)
-    page.reload(wait_until='domcontentloaded')
+    page.goto(ui.WEB_URL + '/?offline=1',wait_until='domcontentloaded')
     page.wait_for_function('!!window.InvoiceEditor')
     check('E19: new editor modules are available offline through the service worker', not page._errors, page._errors)
+    check('Offline root uses the newest canonical page',page.locator('#todayDate').is_visible())
     ctx.close()
 
     ctx, page = ui.newpage(browser)

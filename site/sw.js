@@ -7,12 +7,12 @@
 //    یک کاربر برای کاربر دیگر نمایش داده نمی‌شود.
 //  - هر صفحه با آدرس خودش کش می‌شود (قبلاً همهٔ ناوبری‌ها روی index.html نوشته می‌شد؛ با admin.html این اشتباه می‌شد).
 //  - لینک تأیید ایمیل / بازیابی رمز با #hash برمی‌گردد؛ hash در درخواست شبکه نمی‌آید و مشکلی ایجاد نمی‌کند.
-const VERSION = 'v26-today-clock';
+const VERSION = 'v27-offline-freshness';
 const CACHE = 'factor-' + VERSION;
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-v18-192.png', './icon-v18-512.png', './icon-v18-maskable-192.png', './icon-v18-maskable-512.png', './apple-touch-icon-v18.png', './favicon-v18-16.png', './favicon-v18-32.png', './favicon-v18.ico', './favicon.ico', './apple-touch-icon.png', './app.css', './app.js', './documents.js', './edit-history.js', './drafts.js', './startup.js', './startup.css', './responsive.js', './workspace.js', './storage.js', './invoice-core.js', './cloud.js', './cloud-config.js', './license-config.js'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE.map(path => new Request(new URL(path, self.registration.scope), {cache:'reload'})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -31,10 +31,20 @@ self.addEventListener('fetch', (e) => {
   // صفحه‌ها: اول شبکه، اگر آفلاین بود از کش (هر صفحه با آدرس خودش)
   if (req.mode === 'navigate') {
     if (url.origin !== location.origin) return;
+    const scope = new URL(self.registration.scope);
+    const main = url.pathname === scope.pathname || url.pathname === new URL('index.html', scope).pathname;
+    const canonical = main ? new URL('index.html', scope).href : url.origin + url.pathname;
     e.respondWith(
-      fetch(req)
-        .then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return res; })
-        .catch(() => caches.match(req).then((r) => r || caches.match('./index.html').then((index) => index || caches.match('./'))))
+      caches.open(CACHE).then(async cache => {
+        try {
+          const response = await fetch(req, {cache:'no-cache'});
+          if (!response.ok) return await cache.match(canonical) || response;
+          await cache.put(canonical, response.clone());
+          return response;
+        } catch (error) {
+          return await cache.match(canonical) || Response.error();
+        }
+      })
     );
     return;
   }
@@ -55,9 +65,16 @@ self.addEventListener('fetch', (e) => {
   // بقیهٔ فایل‌های همین سایت: اول شبکه، آفلاین از کش. (هر مبدأ دیگری، از جمله Supabase، دست‌نخورده می‌ماند.)
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(req)
-        .then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return res; })
-        .catch(() => caches.match(req))
+      caches.open(CACHE).then(async cache => {
+        try {
+          const response = await fetch(req, {cache:'no-cache'});
+          if (!response.ok) return await cache.match(req) || response;
+          await cache.put(req, response.clone());
+          return response;
+        } catch (error) {
+          return await cache.match(req) || Response.error();
+        }
+      })
     );
   }
 });
