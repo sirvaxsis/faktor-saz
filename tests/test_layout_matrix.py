@@ -205,6 +205,29 @@ def keyboard(browser,engine):
     ctx.close()
 
 
+def desktop_preview(browser,engine):
+    ctx,page=ui.newpage(browser,service_workers='block')
+    page.route('**/cloud-config.js',lambda r:r.fulfill(content_type='application/javascript',body='window.CLOUD_CONFIG={};'))
+    ctx.add_init_script("localStorage.setItem('inv_job','general')")
+    page.set_viewport_size({'width':1366,'height':768})
+    page.goto(ui.WEB_URL+'/index.html');page.wait_for_function('!!window.InvoiceEditor')
+    page.evaluate("document.querySelectorAll('.panel.collapsed').forEach(p=>togglePanel(p.id))")
+    for width,height in [(1024,600),(1366,768),(1920,1080)]:
+        page.set_viewport_size({'width':width,'height':height})
+        page.evaluate("window.scrollTo(0,document.documentElement.scrollHeight)")
+        settle(page)
+        state=page.locator('.preview-col').evaluate("e=>{const r=e.getBoundingClientRect();return {position:getComputedStyle(e).position,top:r.top,bottom:r.bottom,scrollY:window.scrollY,height:innerHeight}}")
+        verify(f'{engine}/desktop/{width}x{height}/sticky preview',state['position']=='sticky' and state['scrollY']>100 and state['top']>=0 and state['bottom']<=height+1,state)
+    page.set_viewport_size({'width':1366,'height':600});settle(page)
+    scroll=page.locator('.preview-col').evaluate("e=>{const before=window.scrollY;e.scrollTop=e.scrollHeight;return {internal:e.scrollTop,documentBefore:before,documentAfter:window.scrollY}}")
+    verify(f'{engine}/long preview scrolls separately',scroll['internal']>0 and scroll['documentBefore']==scroll['documentAfter'],scroll)
+    page.set_viewport_size({'width':390,'height':844});settle(page)
+    verify(f'{engine}/mobile preview uses normal flow',page.locator('.preview-col').evaluate("e=>getComputedStyle(e).position")== 'static')
+    page.emulate_media(media='print')
+    verify(f'{engine}/print preview is unrestricted',page.locator('.preview-col').evaluate("e=>getComputedStyle(e).position==='static' && getComputedStyle(e).maxHeight==='none'"))
+    ctx.close()
+
+
 def mobile_pdf(browser,engine):
     ctx,page=ui.newpage(browser,service_workers='block',has_touch=True,device_scale_factor=3,is_mobile=engine!='firefox')
     page.route('**/cloud-config.js',lambda r:r.fulfill(content_type='application/javascript',body='window.CLOUD_CONFIG={};'))
@@ -268,7 +291,7 @@ def main():
             engines=os.environ.get('LAYOUT_ENGINES','chromium').split(',')
             for engine in engines:
                 browser=getattr(p,engine).launch(**({'channel':os.environ.get('PLAYWRIGHT_CHANNEL')} if engine=='chromium' and os.environ.get('PLAYWRIGHT_CHANNEL') else {}))
-                main_app(browser,engine);online_dialogs(browser,engine);keyboard(browser,engine);mobile_pdf(browser,engine);admin(browser,engine)
+                main_app(browser,engine);online_dialogs(browser,engine);keyboard(browser,engine);desktop_preview(browser,engine);mobile_pdf(browser,engine);admin(browser,engine)
                 browser.close()
     finally:
         for process in processes:process.terminate()

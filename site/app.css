@@ -1459,3 +1459,19 @@ body[data-workspace=home] .layout,body[data-workspace=records] .layout,body[data
   .workspace-grid button{min-height:78px;padding:8px;gap:4px}
   #shareOverlay .share-text{min-height:120px}
 }
+
+/* Keep the live document beside the editor; longer invoices have their own scrollbar. */
+@media screen and (min-width:981px){
+  body[data-workspace="editor"] .preview-col{
+    position:sticky;
+    top:16px;
+    max-height:calc(100vh - 32px);
+    max-height:calc(100dvh - 32px);
+    overflow-y:auto;
+    overflow-x:hidden;
+    overscroll-behavior-y:contain;
+    scrollbar-gutter:stable;
+    padding:2px 3px 8px;
+  }
+  body[data-workspace="editor"] .preview-col .sheet-shadow{flex-shrink:0}
+}
