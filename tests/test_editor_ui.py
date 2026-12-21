@@ -130,6 +130,7 @@ def run(browser):
     page.wait_for_function('!!window.InvoiceEditor')
     page.wait_for_function("document.getElementById('appStartup') === null")
     check('E18: startup releases the interface after initialization', page.locator('#newInvoiceBtn').is_enabled())
+    check('Installed startup shows only editor panels',page.locator('#panelItems').is_visible() and not page.locator('#panelDesign').is_visible() and not page.locator('#panelRecords').is_visible())
     page.wait_for_function('!!navigator.serviceWorker.controller')
     # A previous root URL may contain stale HTML. All main-page URLs must use
     # the current canonical index during offline startup.
@@ -143,6 +144,7 @@ def run(browser):
     page.wait_for_function('!!window.InvoiceEditor')
     check('E19: new editor modules are available offline through the service worker', not page._errors, page._errors)
     check('Offline root uses the newest canonical page',page.locator('#todayDate').is_visible())
+    check('Offline startup keeps workspace sections separated',page.locator('#panelItems').is_visible() and not page.locator('#panelDesign').is_visible() and not page.locator('#panelRecords').is_visible())
     ctx.close()
 
     ctx, page = ui.newpage(browser)

@@ -50,7 +50,7 @@
     home.innerHTML = '<h2>'+ (en()?'Quick access':'دسترسی سریع') +'</h2><div class="workspace-grid">'+Object.keys(groups).filter(k=>k!=='home').map(key=>`<button type="button" data-page="${key}">${icon(key)}<strong>${title(key)}</strong>${key==='records'?'<small>'+format.format(records.length)+'</small>':''}</button>`).join('')+'</div>';
   }
   function show(page, scroll=true){
-    if(!groups[page]) return;
+    if(!Object.prototype.hasOwnProperty.call(groups,page)) return;
     active=page;
     document.body.dataset.workspace=page;
     home.hidden=page!=='home';
@@ -70,6 +70,6 @@
   });
   document.getElementById('langToggle').addEventListener('click',()=>setTimeout(()=>{render();updateToday();},0));
   window.InvoiceWorkspace={show,refresh,get page(){return active;}};
-  // Preserve the draft/editor entry point; expose the dashboard through Home.
-  render();
+  // Initialize the editor using the same path as a navigation click.
+  show('editor',false);
 })();

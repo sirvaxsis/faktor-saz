@@ -30,7 +30,7 @@
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="startup.css">
 </head>
-<body>
+<body data-workspace="editor">
   <div id="appStartup" aria-hidden="true">
     <div class="startup-brand"><div class="startup-icon"><img src="icon-v18-192.png" width="112" height="112" alt=""></div>
     <div class="startup-name">فاکتورساز</div><div class="startup-dots"><i></i><i></i><i></i></div></div>
@@ -128,7 +128,7 @@
 
       <div id="invoiceHistory" class="invoice-history" hidden aria-live="polite"></div>
 
-      <div class="panel collapsed" id="panelLicense" style="display:none;">
+      <div class="panel collapsed workspace-inactive" id="panelLicense" style="display:none;">
         <h2 role="button" tabindex="0" aria-controls="panelLicenseBody" onclick="togglePanel('panelLicense')">🔑 لایسنس و اشتراک <span class="arrow">▾</span></h2>
         <div class="panel-body">
           <div class="hint" id="licensePanelStatus"></div>
@@ -136,7 +136,7 @@
         </div>
       </div>
 
-      <div class="panel collapsed" id="panelJob">
+      <div class="panel collapsed workspace-inactive" id="panelJob">
         <h2 role="button" tabindex="0" aria-controls="panelJobBody" onclick="togglePanel('panelJob')">🧰 شغل و نام برنامه <span class="arrow">▾</span></h2>
         <div class="panel-body">
           <div class="field">
@@ -160,7 +160,7 @@
         </div>
       </div>
 
-      <div class="panel collapsed" id="panelBackup">
+      <div class="panel collapsed workspace-inactive" id="panelBackup">
         <h2 role="button" tabindex="0" aria-controls="panelBackupBody" onclick="togglePanel('panelBackup')">💾 پشتیبان‌گیری و بازیابی <span class="arrow">▾</span></h2>
         <div class="panel-body">
           <div class="hint" id="backupStatus"></div>
@@ -174,7 +174,7 @@
         </div>
       </div>
 
-      <div class="panel" id="panelDesign">
+      <div class="panel workspace-inactive" id="panelDesign">
         <h2 role="button" tabindex="0" aria-controls="panelDesignBody" onclick="togglePanel('panelDesign')">🎨 ظاهر فاکتور <span class="arrow">▾</span></h2>
         <div class="panel-body">
           <div class="field">
@@ -522,7 +522,7 @@
         </div>
       </div>
 
-      <div class="panel collapsed" id="panelPresets">
+      <div class="panel collapsed workspace-inactive" id="panelPresets">
         <h2 role="button" tabindex="0" aria-controls="panelPresetsBody" onclick="togglePanel('panelPresets')">🧩 مدیریت لیست پیشنهادی اقلام <span class="arrow">▾</span></h2>
         <div class="panel-body">
           <div class="hint">این‌ها همون گزینه‌هایی هستند که هنگام نوشتن «شرح کالا/خدمات» پیشنهاد داده می‌شوند. مورد جدید بنویسید و «ذخیره» را بزنید تا همیشگی به لیست اضافه شود. کنار هر مورد، ✕ حذف موقت (قابل بازگشت با دکمه پایین) و 🗑 حذف همیشگی (غیرقابل بازگشت) است.</div>
@@ -538,7 +538,7 @@
         </div>
       </div>
 
-      <div class="panel collapsed" id="panelCategories">
+      <div class="panel collapsed workspace-inactive" id="panelCategories">
         <h2 role="button" tabindex="0" aria-controls="panelCategoriesBody" onclick="togglePanel('panelCategories')">🏷️ مدیریت دسته‌بندی‌های فاکتور <span class="arrow">▾</span></h2>
         <div class="panel-body">
           <div class="hint">این‌ها همون گزینه‌هایی هستند که برای «دسته‌بندی فاکتور» (مثلاً نصب، سرویس دوره‌ای، تعمیر فوری) نشان داده می‌شوند و بعداً می‌توانید در لیست «فاکتورهای ثبت‌شده» بر اساسشان فیلتر کنید. مورد جدید بنویسید و «ذخیره» را بزنید. کنار هر مورد، ✕ حذف موقت (قابل بازگشت) و 🗑 حذف همیشگی است.</div>
@@ -637,8 +637,8 @@
     </div>
   </div>
 
-  <div class="records-wrap">
-    <div class="panel" id="panelReport">
+  <div class="records-wrap workspace-inactive">
+    <div class="panel workspace-inactive" id="panelReport">
       <h2 role="button" tabindex="0" aria-controls="panelReportBody" onclick="togglePanel('panelReport')">📊 گزارش درآمد <span class="arrow">▾</span></h2>
       <div class="panel-body">
         <div class="report-filter-row">
@@ -675,8 +675,8 @@
     </div>
   </div>
 
-  <div class="records-wrap">
-    <div class="panel" id="panelOverdue">
+  <div class="records-wrap workspace-inactive">
+    <div class="panel workspace-inactive" id="panelOverdue">
       <h2 role="button" tabindex="0" aria-controls="panelOverdueBody" onclick="togglePanel('panelOverdue')">⏰ فاکتورهای معوق <span class="arrow">▾</span></h2>
       <div class="panel-body">
         <div class="row2" style="align-items:end;">
@@ -692,8 +692,8 @@
     </div>
   </div>
 
-  <div class="records-wrap">
-    <div class="panel" id="panelServiceReminders">
+  <div class="records-wrap workspace-inactive">
+    <div class="panel workspace-inactive" id="panelServiceReminders">
       <h2 role="button" tabindex="0" aria-controls="panelServiceRemindersBody" onclick="togglePanel('panelServiceReminders')">🔔 یادآوری‌های سرویس دوره‌ای <span class="arrow">▾</span></h2>
       <div class="panel-body">
         <div class="row2" style="align-items:end;">
@@ -709,8 +709,8 @@
     </div>
   </div>
 
-  <div class="records-wrap">
-    <div class="panel" id="panelCustomerProfile">
+  <div class="records-wrap workspace-inactive">
+    <div class="panel workspace-inactive" id="panelCustomerProfile">
       <h2 role="button" tabindex="0" aria-controls="panelCustomerProfileBody" onclick="togglePanel('panelCustomerProfile')">👤 پروفایل مشتری <span class="arrow">▾</span></h2>
       <div class="panel-body">
         <div class="field">
@@ -723,8 +723,8 @@
     </div>
   </div>
 
-  <div class="records-wrap">
-    <div class="panel" id="panelRecords">
+  <div class="records-wrap workspace-inactive">
+    <div class="panel workspace-inactive" id="panelRecords">
       <h2 role="button" tabindex="0" aria-controls="panelRecordsBody" onclick="togglePanel('panelRecords')">📚 فاکتورهای ثبت‌شده <span class="arrow">▾</span></h2>
       <div class="panel-body">
         <div class="field">
@@ -749,8 +749,8 @@
     </div>
   </div>
 
-  <div class="records-wrap">
-    <div class="panel collapsed" id="panelTrash">
+  <div class="records-wrap workspace-inactive">
+    <div class="panel collapsed workspace-inactive" id="panelTrash">
       <h2 role="button" tabindex="0" aria-controls="panelTrashBody" onclick="togglePanel('panelTrash')">🗑️ سطل زباله <span class="arrow">▾</span></h2>
       <div class="panel-body">
         <div class="hint">فاکتورهای حذف‌شده تا ۷ روز اینجا می‌مانند و قابل بازگردانی هستند؛ بعد از آن خودکار پاک می‌شوند.</div>

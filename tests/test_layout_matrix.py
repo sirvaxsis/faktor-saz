@@ -81,13 +81,20 @@ def main_app(browser,engine):
                 verify(label+' page',state['scroll']<=width+2 and not state['bad'],state)
                 sheet=page.locator('#invoiceSheet').evaluate("e=>({scroll:e.scrollWidth,client:e.clientWidth,right:e.getBoundingClientRect().right,left:e.getBoundingClientRect().left})")
                 verify(label+' invoice',sheet['scroll']<=sheet['client']+2 and sheet['left']>=-2 and sheet['right']<=width+2,sheet)
+                for section in ['home','records','reports','settings']:
+                    page.evaluate('section=>InvoiceWorkspace.show(section,false)',section);settle(page)
+                    state=bounds(page)
+                    verify(label+' '+section,state['scroll']<=width+2 and not state['bad'],state)
+                page.evaluate("InvoiceWorkspace.show('editor',false)");settle(page)
         # All available invoice templates at narrow mobile, tablet and desktop widths.
         templates=page.locator('#templateGrid [data-template]').evaluate_all('nodes=>nodes.map(e=>e.dataset.template)')
+        page.evaluate("InvoiceWorkspace.show('settings',false)")
         for opened in [False,True]:
             page.set_viewport_size({'width':667,'height':320})
             page.evaluate('v=>document.querySelectorAll("details").forEach(e=>e.open=v)',opened);settle(page)
             state=bounds(page)
             verify(f'{engine}/{language}/old templates/{"open" if opened else "closed"}',state['scroll']<=667+2 and not state['bad'],state)
+        page.evaluate("InvoiceWorkspace.show('editor',false)");settle(page)
         page.locator('[data-opt="font"] [data-value="lg"]').evaluate('e=>e.click()')
         page.locator('#showRowTotalColumn').evaluate('e=>{e.checked=true;e.dispatchEvent(new Event("change",{bubbles:true}));}')
         for width in [320,768,1024,1440]:
