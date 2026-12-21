@@ -31,6 +31,12 @@ def run(browser):
     ctx, page = local_page(browser)
     check('E1: extracted application initializes without JavaScript errors', not page._errors, page._errors)
     check('E2: startup is hidden for ordinary website visits', not page.locator('#appStartup').is_visible())
+    page.locator('#custPhone').fill('09123456789')
+    page.locator('.it-price').fill('2500')
+    page.reload()
+    page.wait_for_function("document.getElementById('custPhone').value === '09123456789'")
+    check('Partial draft restores without a customer name or item description',
+          page.locator('.it-price').input_value().replace('.', '') == '2500')
     page.locator('#custName').fill('Draft customer')
     page.locator('.it-desc').fill('Draft service')
     page.locator('.it-price').fill('1000')
@@ -41,6 +47,10 @@ def run(browser):
     page.evaluate("document.getElementById('companyName').value='Original seller'")
     page.locator('#saveInvoiceBtn').click(force=True)
     page.wait_for_function("JSON.parse(InvoiceStorage.get('inv_records') || '[]').length === 1")
+    page.locator('#workspaceNav [data-page="home"]').click()
+    check('Financial overview displays four metrics and three charts',
+          page.locator('.dashboard-card').count() == 4 and page.locator('.dashboard-chart').count() == 3)
+    page.locator('#workspaceNav [data-page="editor"]').click()
     original = page.evaluate("JSON.parse(InvoiceStorage.get('inv_records'))[0]")
     check('E4: independent save records the seller snapshot without printing', original['sellerSnapshot']['fields']['companyName'] == 'Original seller')
     page.reload()
@@ -189,3 +199,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

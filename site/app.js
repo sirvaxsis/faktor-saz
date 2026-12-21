@@ -1136,7 +1136,7 @@
 
     return wrap;
   }
-  function readItems(){
+  function readItems(includeIncomplete = false){
     const rows = document.querySelectorAll('#itemsWrap .item-row');
     const items = [];
     rows.forEach(row => {
@@ -1148,7 +1148,7 @@
       const useCustomTax = row.querySelector('.it-tax-toggle').checked;
       const customTaxPercent = useCustomTax ? (Number(row.querySelector('.it-tax-percent').value) || 0) : null;
       const warranty = row.querySelector('.it-warranty').value.trim();
-      if(description) items.push({description, detail, qty, unit, unitPrice, useCustomTax, customTaxPercent, warranty});
+      if(description || includeIncomplete) items.push({description, detail, qty, unit, unitPrice, useCustomTax, customTaxPercent, warranty});
     });
     return items;
   }
@@ -1450,7 +1450,7 @@
     panel.hidden = !record;
     panel.innerHTML = record ? InvoiceHistory.render(record, historyOptions(true)) : '';
   }
-  function editorFingerprint(){ return JSON.stringify(collectFormData()); }
+  function editorFingerprint(){ return JSON.stringify(collectFormData(true)); }
   function commitSavedRecord(record, res){
     record = InvoiceDocuments.clone(res && res.record ? res.record : record);
     if(res){ record.id = res.id; record._rev = res.rev; if(res.editMeta) record.editMeta = InvoiceDocuments.clone(res.editMeta); }
@@ -1835,7 +1835,7 @@
     }).join('');
   }
 
-  function collectFormData(){
+  function collectFormData(includeIncomplete = false){
     return {
       taxCalculationVersion: currentTaxVersion,
       sellerSnapshot: currentSeller(),
@@ -1850,7 +1850,7 @@
       custNationalId: el('custNationalId').value.trim(),
       custPostalCode: el('custPostalCode').value.trim(),
       alwaysShowCustIds: el('alwaysShowCustIds').checked,
-      items: readItems(),
+      items: readItems(includeIncomplete === true),
       design: Object.assign({}, window.__invDesign ? window.__invDesign() : {}),
       discount: normalizeDigits(el('discount').value),
       taxPercent: el('taxPercent').value.trim(),
@@ -3916,7 +3916,15 @@
   });
   draftController = InvoiceDrafts.create({
     owner: () => window.Cloud && Cloud.active() ? (window.CloudClient && CloudClient.session() && CloudClient.session().user.id) : 'local',
-    capture: () => lastSaveFingerprint === editorFingerprint() ? null : ({ form:collectFormData(), recordId:editingRecordId, brandFree:invoiceBrandFree }),
+    capture: () => lastSaveFingerprint === editorFingerprint() ? null : ({ form:collectFormData(true), recordId:editingRecordId, brandFree:invoiceBrandFree }),
+    meaningful: editor => {
+      const f = editor.form;
+      return !!editor.recordId || [f.custName,f.custPhone,f.custAddress,f.custEconomicId,f.custNationalId,f.custPostalCode,
+        f.internalNote,f.discount,f.deposit,f.netProfit,f.taxPercent].some(Boolean) ||
+        f.note !== (storage.get('inv_default_note') || '') ||
+        f.items.length !== 1 || f.items.some(it => it.description || it.detail || it.unit || it.unitPrice ||
+          it.qty !== 1 || it.useCustomTax || it.warranty) || f.extra.some(it => it.value);
+    },
     restore: editor => {
       const record = Object.assign({}, editor.form, { id:editor.recordId || 'draft', brandFree:editor.brandFree });
       loadRecordIntoForm(record);
@@ -3941,8 +3949,7 @@
   document.addEventListener('visibilitychange', () => { if(document.hidden) draftController.save(); });
   window.addEventListener('beforeunload', event => {
     const durable = draftController.save();
-    const data = collectFormData();
-    const unsaved = lastSaveFingerprint !== editorFingerprint() && (data.custName.trim() || data.items.some(it => it.description));
+    const unsaved = lastSaveFingerprint !== editorFingerprint() && !!draftController.read();
     if(saveInProgress || (unsaved && !durable && InvoiceStorage.volatile())){ event.preventDefault(); event.returnValue = ''; }
   });
   // Public editor boundary used by drafts and integration checks.

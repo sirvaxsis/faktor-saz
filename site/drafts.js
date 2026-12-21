@@ -18,7 +18,10 @@
       clearTimeout(timer);
       if (suspended || !owner()) return false;
       var editor = options.capture();
-      if (!editor || (!editor.form.custName.trim() && !editor.form.items.some(function (it) { return it.description; }))) return false;
+      if (!editor || !(options.meaningful ? options.meaningful(editor) : editor.form.custName.trim() || editor.form.items.some(function (it) { return it.description; }))) {
+        if (read()) InvoiceStorage.del('inv_draft');
+        return false;
+      }
       var persisted = InvoiceStorage.set('inv_draft', JSON.stringify({ version: 1, owner: owner(), savedAt: Date.now(), editor: editor }));
       options.status(persisted ? 'saved' : 'temporary');
       return persisted;
@@ -27,7 +30,7 @@
       read: read, save: save,
       schedule: function () {
         if (suspended) return;
-        options.status('pending'); clearTimeout(timer); timer = setTimeout(save, 450);
+        save();
       },
       restore: function () {
         var draft = read();

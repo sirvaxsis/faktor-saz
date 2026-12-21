@@ -175,7 +175,7 @@ test('pull tolerates prototype-like identifiers and throttles trash maintenance'
 });
 
 test('all application scripts parse, including admin; record identifiers are escaped', () => {
-  for (const file of ['storage.js', 'invoice-core.js', 'documents.js', 'drafts.js', 'startup.js', 'responsive.js', 'edit-history.js', 'app.js', 'cloud.js', 'sw.js', 'license-config.js', 'cloud-config.js']) new vm.Script(read(file));
+  for (const file of ['storage.js', 'invoice-core.js', 'documents.js', 'drafts.js', 'startup.js', 'responsive.js', 'workspace.js', 'dashboard.js', 'edit-history.js', 'app.js', 'cloud.js', 'sw.js', 'license-config.js', 'cloud-config.js']) new vm.Script(read(file));
   for (const file of ['index.html', 'admin.html']) {
     for (const match of read(file).matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
       if (match[1].trim()) new vm.Script(match[1]);
@@ -229,4 +229,25 @@ test('switching accounts in another tab rejects late save results from the old a
   assert.equal(result.error, 'session_expired');
   assert.equal(c.CloudClient.session(), null);
   assert.equal(c.Cloud.account(), null);
+});
+
+test('financial dashboard separates paid sales, outstanding balances and proformas', () => {
+  const c = environment();
+  vm.runInContext(read('dashboard.js'), c);
+  const now = new Date(2026, 10, 15, 12);
+  const records = [
+    {savedAt:+now,total:1000,netProfit:200,paidStatus:'paid'},
+    {savedAt:+now,total:500,netProfit:100,deposit:200,paidStatus:'unpaid'},
+    {savedAt:+new Date(2026,9,15,12),total:400,deposit:100},
+    {savedAt:+now,total:9000,docType:'proforma'},
+    {savedAt:+now,total:9000,deletedAt:+now}
+  ];
+  const d = c.InvoiceDashboard.summarize(records, now);
+  assert.equal(d.sales,1500);
+  assert.equal(d.profit,300);
+  assert.equal(d.receivables,600);
+  assert.equal(d.count,2);
+  assert.deepEqual(plain(d.status),{paid:1,unpaid:1,pending:1});
+  assert.equal(d.days.at(-1).value,1500);
+  assert.equal(d.months.at(-2).value,400);
 });
