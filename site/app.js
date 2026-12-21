@@ -1268,7 +1268,7 @@
           ${logoHtml}
           <div>
             <div class="inv-brand-name">${companyName}</div>
-            <div class="inv-brand-sub">${companyAddress} &nbsp;|&nbsp; ${companyPhone}${companyLandline ? ` &nbsp;|&nbsp; ${JX('تلفن ثابت','Landline')}: <bdi dir="ltr">${escapeHtml(companyLandline)}</bdi>` : ''}</div>
+            <div class="inv-brand-sub">${companyAddress} &nbsp;|&nbsp; ${JX('همراه','Mobile')}: <bdi dir="ltr">${companyPhone}</bdi>${companyLandline ? ` &nbsp;|&nbsp; ${JX('ثابت','Landline')}: <bdi dir="ltr">${escapeHtml(companyLandline)}</bdi>` : ''}</div>
             ${idsRow}
           </div>
         </div>
@@ -1282,8 +1282,8 @@
 
       <div class="cust-box">
         <div><div class="lbl">نام مشتری</div><div class="val">${escapeHtml(el('custName').value || '—')}</div></div>
-        <div><div class="lbl">شماره تماس</div><div class="val">${escapeHtml(el('custPhone').value || '—')}</div></div>
-        ${el('custLandline').value.trim() ? `<div><div class="lbl">تلفن ثابت</div><div class="val"><bdi dir="ltr">${escapeHtml(el('custLandline').value.trim())}</bdi></div></div>` : ''}
+        <div><div class="val"><span class="lbl">${JX('همراه','Mobile')}:</span> <bdi dir="ltr">${escapeHtml(el('custPhone').value || '—')}</bdi></div></div>
+        ${el('custLandline').value.trim() ? `<div><div class="val"><span class="lbl">${JX('ثابت','Landline')}:</span> <bdi dir="ltr">${escapeHtml(el('custLandline').value.trim())}</bdi></div></div>` : ''}
         <div style="grid-column:1/-1;"><div class="lbl">آدرس</div><div class="val">${escapeHtml(el('custAddress').value || '—')}</div></div>
         ${custShowEconomic ? `<div><div class="lbl">شماره اقتصادی</div><div class="val">${custEconomicId ? escapeHtml(custEconomicId) : '—'}</div></div>` : ''}
         ${custShowNational ? `<div><div class="lbl">شناسه/شماره ملی</div><div class="val">${custNationalId ? escapeHtml(custNationalId) : '—'}</div></div>` : ''}
