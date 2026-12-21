@@ -1410,7 +1410,7 @@ body[data-workspace=home] .layout,body[data-workspace=records] .layout,body[data
 @media print{.workspace-nav,.workspace-home{display:none!important}body[data-workspace] .layout{display:block!important}body[data-workspace] .preview-col{display:block!important}}
 @media(prefers-reduced-motion:no-preference){.workspace-nav button,.workspace-grid button{transition:background-color .15s,color .15s,border-color .15s}.workspace-grid button:hover{border-color:var(--accent);background:var(--accent-soft)}}
 .today-strip{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 12px;margin:10px auto 4px;padding:0 12px;color:var(--muted);font-size:12px;line-height:1.9;max-width:100%}.today-strip time{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0}.today-strip #todayDate{color:var(--ink);font-weight:700}.today-strip button{font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--accent);padding:4px 10px;cursor:pointer;min-height:32px}.today-strip button[aria-pressed=true]{background:var(--accent-soft)}.today-strip [hidden]{display:none!important}@media(max-width:480px){.today-strip{gap:4px 8px}.today-strip button{min-height:44px}}@media print{.today-strip{display:none!important}}
-.financial-dashboard{margin-bottom:26px}
+.financial-dashboard{margin:26px 0}
 .financial-dashboard h2{margin:0 0 4px}
 .dashboard-caption{color:var(--muted);margin:0 0 16px}
 .dashboard-kpis,.dashboard-charts{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
