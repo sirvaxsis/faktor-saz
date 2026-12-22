@@ -329,7 +329,7 @@
   .inv-brand{ display:flex; align-items:center; gap:12px; }
   .inv-brand img{ width:96px; height:96px; object-fit:contain; border-radius:6px; }
   .inv-brand-name{ font-size:19px; font-weight:800; }
-  .inv-brand-sub{ font-size:9.5px; line-height:1.5; color:var(--muted); margin-top:3px; white-space:nowrap; overflow:hidden; }
+  .inv-brand-sub{ font-size:9.5px; line-height:1.5; color:var(--muted); margin-top:3px; white-space:nowrap; overflow:hidden; contain:inline-size; width:100%; }
   .inv-brand-ids{ font-size:10.5px; color:var(--muted); margin-top:4px; display:flex; gap:12px; flex-wrap:wrap; }
   .inv-meta{ text-align:left; white-space:nowrap; font-size:12.5px; }
   .inv-meta .num{ font-size:16px; font-weight:800; }
@@ -1475,3 +1475,13 @@ body[data-workspace=home] .layout,body[data-workspace=records] .layout,body[data
   }
   body[data-workspace="editor"] .preview-col .sheet-shadow{flex-shrink:0}
 }
+
+/* The single-line contact text must not expand the header's intrinsic width. */
+.inv-sheet .inv-brand{min-width:0;max-width:100%;flex:1 1 0}
+.inv-sheet .inv-brand > div{min-width:0;max-width:100%;flex:1 1 auto}
+.inv-sheet[data-logopos="center"] .inv-brand,
+.inv-sheet[data-template="centered"] .inv-brand,
+.inv-sheet[data-template="royal"] .inv-brand{width:100%;flex:0 1 auto}
+.inv-sheet[data-logopos="center"] .inv-brand > div,
+.inv-sheet[data-template="centered"] .inv-brand > div,
+.inv-sheet[data-template="royal"] .inv-brand > div{width:100%;flex:0 1 auto}
