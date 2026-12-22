@@ -1195,6 +1195,23 @@
   }
 
   // ---------- render preview ----------
+  function fitContactLine(root){
+    const line = root.querySelector('.inv-brand-sub');
+    if(!line) return;
+    line.style.removeProperty('font-size');
+    if(!line.clientWidth) return;
+    const baseSize = parseFloat(line.ownerDocument.defaultView.getComputedStyle(line).fontSize);
+    if(line.scrollWidth > line.clientWidth){
+      let size = baseSize * (line.clientWidth - 1) / line.scrollWidth;
+      line.style.fontSize = size + 'px';
+      // Account for font rounding and the flex header's updated available width.
+      for(let attempt = 0; attempt < 8 && line.scrollWidth > line.clientWidth; attempt++){
+        size *= Math.max(0.1, (line.clientWidth - 1) / line.scrollWidth);
+        line.style.fontSize = size + 'px';
+      }
+    }
+  }
+
   function renderPreview(){
     const t = computeTotals();
     const payStatus = el('paidStatus').value; // '' | 'paid' | 'unpaid'
@@ -1339,6 +1356,7 @@
     refreshAllMoneyWords();
 
     renderEditorHistory();
+    fitContactLine(el('invoiceSheet'));
 
     // mini totals in the sticky action bar
     el('totalsMini').innerHTML = `
@@ -2764,12 +2782,16 @@
     sheet.style.removeProperty('--screen-scale');
     const avail = wrap.clientWidth;
     if(wide){
-      if(avail >= DESIGN_W) return; // جا کافی است؛ همان چیدمان معمولی
+      if(avail >= DESIGN_W){ fitContactLine(sheet); return; } // جا کافی است؛ همان چیدمان معمولی
       sheet.classList.add('fit-scaled'); wrap.classList.add('fit-scaled-wrap');
     }
     sheet.style.setProperty('--screen-scale', avail < DESIGN_W ? (avail / DESIGN_W).toFixed(4) : '1');
+    fitContactLine(sheet);
   }
   window.addEventListener('resize', fitSheetToScreen);
+  document.fonts.addEventListener('loadingdone', () => fitContactLine(el('invoiceSheet')));
+  window.addEventListener('beforeprint', () => fitContactLine(el('invoiceSheet')));
+  window.addEventListener('afterprint', fitSheetToScreen);
   if(window.ResizeObserver){
     let lastPreviewWidth = -1;
     new ResizeObserver(entries => {
@@ -2914,6 +2936,7 @@
     { const od = grid.querySelector('.template-old'); const cur = TEMPLATES.find(t => t.id === sheet.getAttribute('data-template')); if(od && cur && cur.old) od.open = true; }
     pg.querySelectorAll('.swatch').forEach(b => b.classList.toggle('active', b.getAttribute('data-palette') === design.palette));
     el('customAccent').value = design.palette === 'custom' ? c.accent : (design.custom || '#1e3a8a');
+    fitContactLine(sheet);
   }
   function setDesign(next, persist){
     design = Object.assign({}, design, next);
@@ -3429,6 +3452,8 @@
       // Trigger layout before waiting for fonts, including the selected title face.
       frameRoot.getBoundingClientRect();
       await Promise.race([frameDoc.fonts.ready, new Promise((resolve,reject) => setTimeout(()=>reject(new Error('PDF fonts timed out')),5000))]);
+      fitContactLine(frameRoot);
+      root.querySelector('.inv-brand-sub').style.fontSize = frameRoot.querySelector('.inv-brand-sub').style.fontSize;
       h = Math.ceil(Math.max(frameRoot.getBoundingClientRect().height,frameRoot.scrollHeight)) + 8;
     } finally { ifr.remove(); }
     if(!(h > 100)) throw new Error('measure');
