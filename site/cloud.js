@@ -212,7 +212,7 @@
     'inv_job','inv_job_label','inv_app_title','inv_default_note','inv_default_reminder_months','inv_default_reminder_on','inv_show_vat_column','inv_show_unit_column','inv_show_row_total_column',
     'inv_profiles','inv_last_number','inv_last_pf','inv_overdue_days','inv_reminder_lead_days','inv_custom_pdf_name_on','inv_show_edit_history'];
   var NUMERIC_MAX_KEYS = { inv_last_number:1, inv_last_pf:1 };
-  var CACHE_KEYS = ['inv_records','inv_trash','inv_cloud_owner','inv_cloud_queue','inv_cloud_settings_rev','inv_cloud_settings_dirty','inv_cloud_first_link','inv_cloud_account','inv_sync_conflicts','inv_draft'];
+  var CACHE_KEYS = ['inv_records','inv_trash','inv_cloud_owner','inv_cloud_queue','inv_cloud_settings_rev','inv_cloud_settings_dirty','inv_cloud_first_link','inv_cloud_account','inv_sync_conflicts','inv_draft','inv_number_history'];
 
   function deviceId(){ var d = LS.get('inv_cloud_device'); if(!d){ d = uuid().replace(/-/g,'').slice(0,24); LS.set('inv_cloud_device', d); } return d; }
   function reloadSoon(){ setTimeout(function(){ location.reload(); }, 150); }
@@ -370,7 +370,7 @@
           Object.keys(local).forEach(function(id){
             var l = local[id]; var s = serverIds[id];
             if(!s){
-              if(pend[id] || !Object.prototype.hasOwnProperty.call(startRevisions, id) || l._rev !== startRevisions[id])
+              if(pend[id] || readJSON('inv_sync_conflicts',[]).some(c=>c.operation && c.operation.offlineCreate && c.operation.id===id) || !Object.prototype.hasOwnProperty.call(startRevisions, id) || l._rev !== startRevisions[id])
                 (l.deletedAt ? newTrash : newRecords).push(l);
               return;
             }
@@ -392,11 +392,13 @@
     }).catch(function(e){ if(e && e.code !== 'offline') toast(errText(e.code)); });
   }
 
+  var serverUnavailable = false;
   function saveInvoice(record, o){
     o = o || {};
     if(!session) return Promise.resolve({ ok:false, error:'not_authenticated' });
     var owner = session.user && session.user.id;
     var requestId = uuid();
+    if(navigator.onLine === false || serverUnavailable) return Promise.resolve({ok:false,error:'offline',requestId:requestId});
     function attempt(n){
       return rpc('save_invoice', { p_id: record.id, p_data: stripMeta(record), p_request_id: requestId, p_base_rev: o.baseRev === undefined ? null : o.baseRev, p_device_id: deviceId() })
         .catch(function(e){
@@ -408,9 +410,10 @@
     }
     return attempt(0).then(function(res){
       if(!session || (session.user && session.user.id) !== owner) return { ok:false, error:'session_expired' };
+      serverUnavailable = false;
       if(res && res.ok){ if(res.numberingVersion === 1) serverNumbering = true; if(res.editMeta && res.editMeta.source === 'server') editTracking = true; account = Object.assign({}, account || {}, { state: res.state }); LS.set('inv_cloud_account', JSON.stringify(account)); renderChip(); }
       return res;
-    }).catch(function(e){ return { ok:false, error: (e && e.code) || 'unknown' }; });
+    }).catch(function(e){ serverUnavailable = !!(e && (e.code === 'offline' || e.status >= 500)); return { ok:false, error: serverUnavailable ? 'offline' : (e && e.code) || 'unknown', requestId:requestId }; });
   }
   function handleSaveError(res){
     var code = res && res.error;
@@ -421,6 +424,37 @@
     toast(errText(code), "error");
   }
 
+  function queueNewInvoice(record, requestId){
+    if(navigator.locks) return navigator.locks.request('faktorsaz-offline-invoice',()=>persistNewInvoice(record,requestId));
+    return Promise.resolve(persistNewInvoice(record,requestId));
+  }
+  function persistNewInvoice(record, requestId){
+    if(!session || !account || !account.email_confirmed || LS.get('inv_cloud_owner') !== session.user.id) return false;
+    var records = readJSON('inv_records', []);
+    var q = readQueue();
+    var kind=record.docType||'invoice';
+    var key=String(record.invNumber).replace(/^0+(?=\d)/,'');
+    var duplicates=records.concat(readJSON('inv_trash',[]),readJSON('inv_number_history',[]));
+    if(duplicates.some(r=>r.id===record.id || ((r.docType||'invoice')===kind && String(r.invNumber).replace(/^0+(?=\d)/,'')===key)) || q.some(op=>op.id===record.id)) return false;
+    q.push({op:'save',id:record.id,record:stripMeta(record),rev:null,token:uuid(),requestId:requestId||uuid(),t:Date.now(),offlineCreate:true});
+    if(!LS.set('inv_cloud_queue',JSON.stringify(q))){ LS.set('inv_cloud_queue',JSON.stringify(q.slice(0,-1))); return false; }
+    // The durable queue is the recovery source if the second write fails.
+    records.unshift(record);
+    setRaw('inv_records',JSON.stringify(records));
+    renderChip();
+    if(navigator.onLine!==false) setTimeout(flushQueue,15000);
+    return true;
+  }
+  function recoverQueuedInvoices(){
+    var records=readJSON('inv_records', []), trash=readJSON('inv_trash', []);
+    var changed=false;
+    readQueue().forEach(op=>{
+      if(op.offlineCreate && op.record && !records.some(r=>r.id===op.id) && !trash.some(r=>r.id===op.id)){
+        records.unshift(op.record); changed=true;
+      }
+    });
+    if(changed) setRaw('inv_records',JSON.stringify(records));
+  }
   var inFlight = null;
   function enqueue(op){
     op.token = uuid();
@@ -467,7 +501,7 @@
     });
   }
   function flushQueue(){
-    if(flushing || !session || !account || !account.email_confirmed) return Promise.resolve();
+    if(flushing || !session || !account || !account.email_confirmed || navigator.onLine === false) return Promise.resolve();
     if(!readQueue().length) return Promise.resolve();
     flushing = true;
     var owner = session.user && session.user.id;
@@ -487,8 +521,9 @@
       else call = rpc('purge_invoice', { p_id: op.id });
       return call.then(function(res){
         if(!session || (session.user && session.user.id) !== owner){ flushing = false; inFlight = null; return; }
-        if(res && res.ok){ finishOperation(op, res); return step(); }
+        if(res && res.ok){ serverUnavailable=false; if(op.op==='save' && res.state){ account.state=res.state; LS.set('inv_cloud_account',JSON.stringify(account)); } if(op.offlineCreate && res.record && op.record.invNumber!==res.record.invNumber) toast(T('شماره فاکتور پس از همگام‌سازی به '+res.record.invNumber+' تغییر کرد.','Invoice renumbered to '+res.record.invNumber+' after sync.')); finishOperation(op, res); refreshUI(); return step(); }
         var err = res && res.error;
+        if(op.offlineCreate && err==='quota_exceeded'){ flushing=false; inFlight=null; renderChip(); toast(errText(err),'error'); return; }
         if(err === 'rate_limited'){ flushing = false; inFlight = null; setTimeout(flushQueue, 60000); return; }
         if(err === 'not_authenticated' || err === 'session_expired'){ flushing = false; inFlight = null; openAuth(errText(err)); return; }
         if(err !== 'not_found' && err !== 'not_in_trash'){
@@ -500,7 +535,7 @@
         flushing = false; inFlight = null; renderChip();
         // Keep the same operation and request ID after any transport/server failure.
         if(e && e.code !== 'offline') toast(errText(e.code));
-        if(e && e.status >= 500) setTimeout(flushQueue, 5000);
+        if(e && (e.code==='offline' || e.status >= 500)){ serverUnavailable=true; refreshUI(); if(navigator.onLine!==false) setTimeout(flushQueue,15000); }
       });
     }
     return step();
@@ -527,7 +562,7 @@
         if(!LS.get('inv_legacy_trash')) LS.set('inv_legacy_trash', JSON.stringify(trash));
         LS.set('inv_cloud_migrate_pending', '1');
       }
-      setRaw('inv_records', '[]'); setRaw('inv_trash', '[]');
+      setRaw('inv_records', '[]'); setRaw('inv_trash', '[]'); LS.del('inv_number_history');
       LS.set('inv_cloud_owner', uid); LS.set('inv_cloud_first_link', '1');
       reloadSoon(); return true;
     }
@@ -543,7 +578,7 @@
     var owner = session && session.user && session.user.id;
     return rpc('get_account').then(function(acc){
       if(!session || (session.user && session.user.id) !== owner) throw { code:'session_expired' };
-      if(acc && acc.ok){ if(window.__cloudRefreshPreview) setTimeout(window.__cloudRefreshPreview, 0); account = acc; LS.set('inv_cloud_account', JSON.stringify({ id: acc.id, email: acc.email, email_confirmed: acc.email_confirmed, state: acc.state, is_admin: acc.is_admin })); renderChip(); return acc; }
+      if(acc && acc.ok){ serverUnavailable=false; if(window.__cloudRefreshPreview) setTimeout(window.__cloudRefreshPreview, 0); account = acc; LS.set('inv_cloud_account', JSON.stringify({ id: acc.id, email: acc.email, email_confirmed: acc.email_confirmed, state: acc.state, is_admin: acc.is_admin })); renderChip(); return acc; }
       throw { code: (acc && acc.error) || 'unknown' };
     });
   }
@@ -582,7 +617,7 @@
         flushQueue(); maybePromptMigration();
       });
     }).catch(function(e){
-      if(e && e.code === 'offline'){ var c = readJSON('inv_cloud_account', null); if(c) account = c; renderChip(); return; }
+      if(e && (e.code === 'offline' || e.status >= 500)){ serverUnavailable=true; var c = readJSON('inv_cloud_account', null); if(c) account = c; renderChip(); refreshUI(); return; }
       if(e && (e.code === 'session_expired' || e.status === 401)){ openAuth(errText('session_expired')); return; }
       toast(errText(e && e.code));
     });
@@ -888,6 +923,7 @@
     verified: function(){ return !!(account && account.email_confirmed); },
     openAuth: openAuth, openAccount: openAccount, openMigration: openMigration, openPaywall: openPaywall,
     saveInvoice: saveInvoice, handleSaveError: handleSaveError,
+    offlineNumbering: function(){return navigator.onLine===false || serverUnavailable;}, queueNewInvoice:queueNewInvoice,
     onRecordsWrite: onRecordsWrite,
     queueDelete:  function(id){ if(session) enqueue({ op:'delete',  id: id, t: Date.now() }); },
     queueRestore: function(id){ if(session) enqueue({ op:'restore', id: id, t: Date.now() }); },
@@ -929,14 +965,14 @@
     if(window.__cloudRefreshPreview) window.__cloudRefreshPreview();
     setupDom();
     card().addEventListener('click', onCardClick);
-    var cached = readJSON('inv_cloud_account', null); if(cached && session) account = cached;
+    var cached = readJSON('inv_cloud_account', null); if(cached && session){ account = cached; if(LS.get('inv_cloud_owner')===session.user.id){ recoverQueuedInvoices(); refreshUI(); } }
     renderChip();
     if(hashResult && hashResult.error){ openAuth(T('لینک نامعتبر یا منقضی است؛ دوباره تلاش کنید.', 'The link is invalid or expired; try again.')); }
     else if(hashResult && hashResult.type === 'recovery'){ openRecovery(); }
     else if(session){ afterLogin(); }
     else if(CFG.requireLoginOnStart){ whenJobChosen(function(){ if(!session) openAuth(); }); }
-    window.addEventListener('online', function(){ renderChip(); if(session){ flushQueue(); afterLogin(); } });
-    window.addEventListener('offline', renderChip);
+    window.addEventListener('online', function(){ serverUnavailable=false; renderChip(); refreshUI(); if(session){ flushQueue(); afterLogin(); } });
+    window.addEventListener('offline', function(){renderChip();refreshUI();});
     var backgroundSync = null, lastBackgroundSync = Date.now();
     function refreshInBackground(){
       if(!session || !account || document.hidden || navigator.onLine === false ||

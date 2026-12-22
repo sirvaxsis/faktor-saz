@@ -99,6 +99,23 @@ def run(browser):
     second.locator('#recordMinAmount').fill('')
     second.locator('#recordsList .record-card').first.click()
     check('Opening a record restores the editor',second.locator('#panelItems').is_visible() and not second.locator('#panelRecords').is_visible())
+    second.evaluate('Cloud.pull()')
+    second.locator('#workspaceNav [data-page="editor"]').click()
+    for context,device in [(a,page),(b,second)]:
+        context.set_offline(True)
+        device.locator('#newInvoiceBtn').click(force=True)
+        device.locator('#custName').fill('Offline manual customer')
+        device.locator('.it-desc').fill('Offline service')
+        device.locator('.it-price').fill('2000')
+        check('Offline manual entry unlocked',device.locator('#invNumber').get_attribute('readonly') is None)
+        device.locator('#invNumber').fill('9001')
+        check('Offline document stored',device.evaluate('InvoiceEditor.save({force:true})'))
+        check('Offline document is marked provisional','موقت' in device.locator('#invoiceSheet').inner_text())
+    a.set_offline(False)
+    page.wait_for_function("JSON.parse(InvoiceStorage.get('inv_cloud_queue')||'[]').length===0",timeout=30000)
+    b.set_offline(False)
+    second.wait_for_function("JSON.parse(InvoiceStorage.get('inv_cloud_queue')||'[]').length===0",timeout=30000)
+    check('Conflicting offline numbers resolve to distinct final server numbers',page.locator('#invNumber').input_value()=='9001' and second.locator('#invNumber').input_value()=='9002')
     a.close();b.close()
 
 

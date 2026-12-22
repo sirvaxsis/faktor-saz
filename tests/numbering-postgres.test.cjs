@@ -144,6 +144,15 @@ test('server numbering and concurrent devices on real PostgreSQL',{skip:!process
       await db.query(migration);
       assert.equal((await rpc(a,'after-rerun-invoice')).record.invNumber,'2102');
     });
+    await t.test('offline manual numbers are claimed once and collisions receive a unique server number',async()=>{
+      await db.query(read('../supabase/migrations/20261222093000_offline_invoice_numbering.sql'));
+      const requested={...body,invNumber:'9001',offlineNumberRequested:true};
+      const requests=await Promise.all([rpc(a,'offline-a',requested),rpc(b,'offline-b',requested)]);
+      assert.ok(requests.every(r=>r.ok));
+      assert.deepEqual(requests.map(r=>r.record.invNumber).sort(),['9001','9002']);
+      assert.ok(requests.every(r=>!('offlineNumberRequested' in r.record)));
+      assert.equal((await rpc(c,'after-offline')).record.invNumber,'9003');
+    });
   }finally{
     await Promise.all(clients.map(c=>c.end()));
     await admin.query(`drop database if exists ${database}`);await admin.end();

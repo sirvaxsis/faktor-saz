@@ -679,7 +679,7 @@
   // ---------- invoice number ----------
   function nextInvoiceNumber(){
     const last = parseInt(storage.get('inv_last_number') || '1000', 10);
-    return last + 1;
+    return Math.max(last,getLastUsedInvoiceNumber('invoice') || 1000) + 1;
   }
   el('invNumber').value = nextInvoiceNumber();
   el('invDate').value = todayJalaliString();
@@ -1165,7 +1165,7 @@
   // digits-only helper
   function digitsOnly(input){
     input.addEventListener('input', () => {
-      const cleaned = input.value.replace(/[^0-9]/g,'');
+      const cleaned = normalizeDigits(input.value);
       if(cleaned !== input.value) input.value = cleaned;
     });
   }
@@ -1251,6 +1251,7 @@
     const seller = currentSeller();
     const companyName = escapeHtml(seller.fields.companyName || 'نام شرکت شما');
     const companyAddress = escapeHtml(seller.fields.companyAddress || '—');
+    const pendingOffline = !!(historyInitialized && editingRecordId && window.Cloud && Cloud.active() && loadRecords().some(r=>r.id===editingRecordId && !Number.isInteger(r._rev)));
     const companyPhone = escapeHtml(seller.fields.companyPhone || '—');
     const companyLandline = seller.fields.companyLandline || '';
     const economicId = seller.fields.companyEconomicId.trim();
@@ -1292,6 +1293,7 @@
         <div class="inv-meta">
           <div class="num"><span class="num-l">${isPf ? LX('پیش\u200cفاکتور شماره', 'Proforma No.') : LX('فاکتور شماره', 'Invoice No.')}</span> <span class="num-n">${escapeHtml(toFa(el('invNumber').value || ''))}</span></div>
           <div>تاریخ: ${escapeHtml(el('invDate').value || '')}</div>
+          ${pendingOffline ? `<div class="inv-badge">${JX('شماره موقت – در انتظار تایید سرور','Provisional – pending server confirmation')}</div>` : ''}
           ${isPf && pfDays > 0 ? `<div>اعتبار: ${toFa(pfDays)} روز</div>` : ''}
           <div>${isPf ? '<span class="inv-badge">📝 پیش\u200cفاکتور</span>' : (payStatus ? `<span class="inv-badge ${escapeHtml(payStatus)}">${payStatus === 'paid' ? '✅ پرداخت‌شده' : '⏳ پرداخت‌نشده'}</span>` : '')}</div>
         </div>
@@ -1516,13 +1518,21 @@
       temporary:['پیش‌نویس فقط در حافظه موقت است؛ پشتیبان بگیرید','Draft is temporary; download a backup'],
       restored:['پیش‌نویس قبلی بازیابی شد','Previous draft restored'],
       saving:['در حال ثبت فاکتور…','Saving invoice…'],
+      queued:['ثبت آفلاین؛ منتظر همگام‌سازی','Saved offline; awaiting sync'],
       registered:['فاکتور ذخیره شد','Invoice saved']
     };
     el('saveStatus').textContent = messages[key] ? messages[key][LANG === 'en' ? 1 : 0] : '';
   }
   async function cloudPassAndSave(built){
     if(!Cloud.loggedIn()){ Cloud.openAuth(JX('برای ذخیرهٔ فاکتور و دریافت PDF وارد حساب شوید.', 'Sign in to save the invoice and export the PDF.')); return null; }
+    const manual = !built.existing && Cloud.offlineNumbering();
+    if(manual) built.record.offlineNumberRequested = true;
     const res = await Cloud.saveInvoice(built.record, { baseRev: built.baseRev });
+    if(!res.ok && res.error === 'offline' && !built.existing){
+      if(!validManualNumber(built.record.invNumber,built.record.docType,built.record.id)) return null;
+      if(!(await Cloud.queueNewInvoice(built.record,res.requestId))){ showToast(JX('ثبت آفلاین ممکن نشد؛ پیش‌نویس حفظ شد.','Offline save failed; draft retained.'),'error'); return null; }
+      return commitSavedRecord(built.record);
+    }
     if(!res.ok){ Cloud.handleSaveError(res); if(res.error === "stale_revision" || res.error === "invoice_deleted") showEditConflict(); return null; }
     return commitSavedRecord(built.record, res);
   }
@@ -1537,8 +1547,16 @@
       }
     }
     if(!options.force && editingRecordId && lastSaveFingerprint === editorFingerprint() && loadRecords().some(r => r.id === editingRecordId)) return true;
+    if(editingRecordId && window.Cloud && Cloud.active()){
+      const pending = loadRecords().find(r=>r.id===editingRecordId);
+      if(pending && !Number.isInteger(pending._rev)){
+        if(lastSaveFingerprint===editorFingerprint()) return true;
+        showToast(JX('برای ویرایش این فاکتور منتظر همگام‌سازی باشید.','Wait for this invoice to sync before editing.'),'error'); return false;
+      }
+    }
     const built = saveCurrentAsRecord({ dryRun:true });
     if(!built) return false;
+    if(!built.existing && (!window.Cloud || !Cloud.active() || Cloud.offlineNumbering()) && !validManualNumber(built.record.invNumber,built.record.docType,built.record.id)) return false;
     if(!built.record.items.length || built.record.items.some(item => !Number.isFinite(item.qty) || item.qty <= 0 || !Number.isFinite(item.unitPrice))){
       showToast(JX('حداقل یک قلم با تعداد معتبر وارد کنید.', 'Add at least one item with a valid positive quantity.'),'error');
       return false;
@@ -1575,8 +1593,8 @@
       documentSeller = saved.sellerSnapshot;
       lastSaveFingerprint = editorFingerprint();
       if(draftController) draftController.clear();
-      editorStatus('registered');
-      if(options.force) showToast(JX('فاکتور با موفقیت ذخیره شد','Invoice saved successfully'),'success');
+      editorStatus(window.Cloud && Cloud.active() && !Number.isInteger(saved._rev) ? 'queued' : 'registered');
+      if(options.force) showToast(window.Cloud && Cloud.active() && !Number.isInteger(saved._rev) ? JX('فاکتور روی دستگاه ثبت شد و منتظر ارسال است.','Invoice saved locally, waiting to sync.') : JX('فاکتور با موفقیت ذخیره شد','Invoice saved successfully'),'success');
       renderPreview();
       return true;
     }catch(error){
@@ -1587,6 +1605,7 @@
       controls.forEach((node, i) => { node.disabled = disabled[i]; });
       document.querySelector('.layout').removeAttribute('aria-busy');
       if(!saved && draftController) draftController.save();
+      renderInvNumberHint();
     }
   }
   el('saveInvoiceBtn').addEventListener('click', () => passLicenseAndSave({ force:true }));
@@ -1766,43 +1785,56 @@
   });
 
   // ---------- invoice number: show last-used number & warn on duplicates ----------
+  function rememberedNumbers(){
+    let claims = [];
+    try{ claims=JSON.parse(storage.get('inv_number_history')||'[]'); }catch(e){}
+    if(!Array.isArray(claims)) claims=[];
+    const all=loadRecords().concat(loadTrash());
+    const keys=new Set(claims.map(r=>r.id+'|'+r.docType+'|'+r.invNumber));
+    for(const record of all){
+      const claim={id:record.id,docType:record.docType||'invoice',invNumber:numberKey(record.invNumber)};
+      const key=claim.id+'|'+claim.docType+'|'+claim.invNumber;
+      if(claim.invNumber && !keys.has(key)){ claims.push(claim); keys.add(key); }
+    }
+    const value=JSON.stringify(claims);
+    if(value!==(storage.get('inv_number_history')||'[]')) storage.set('inv_number_history',value);
+    return claims;
+  }
   function getLastUsedInvoiceNumber(dt){
     const want = dt || 'invoice';
-    const nums = loadRecords()
+    const nums = rememberedNumbers()
       .filter(r => (r.docType || 'invoice') === want)
       .map(r => parseInt(normalizeDigits(r.invNumber), 10))
       .filter(n => !isNaN(n));
     return nums.length ? Math.max(...nums) : null;
   }
+  function numberKey(value){
+    return normalizeDigits(value).replace(/^0+(?=\d)/,'');
+  }
+  function usedNumber(value, type, id){
+    const key=numberKey(value);
+    return rememberedNumbers().some(r=>r.id!==id && (r.docType||'invoice')===type && numberKey(r.invNumber)===key);
+  }
+  function validManualNumber(value,type,id){
+    const key=numberKey(value);
+    if(!/^[1-9]\d{0,14}$/.test(key) || usedNumber(value,type,id)){
+      showToast(JX('شماره معتبر و استفاده‌نشده وارد کنید.','Enter a valid unused invoice number.'),'error'); return false;
+    }
+    return true;
+  }
   function renderInvNumberHint(){
-    const hintEl = el('invNumberHint');
-    if(!hintEl) return;
-    const numberedByServer = !!(window.Cloud && Cloud.numberingEnabled && Cloud.numberingEnabled());
-    el('invNumber').readOnly = numberedByServer;
-    el('invNumber').setAttribute('aria-describedby','invNumberHint');
-    if(numberedByServer){
-      hintEl.style.color = '';
-      hintEl.textContent = editingRecordId
-        ? JX('شمارهٔ ثبت‌شده ثابت است؛ برای سند جدید «فاکتور جدید» را بزنید.', 'This issued number is fixed. Use New invoice for another document.')
-        : JX('شمارهٔ نمایش‌داده‌شده موقت است؛ شمارهٔ یکتا هنگام ثبت توسط سرور تعیین می‌شود.', 'This is a provisional number. The server assigns a unique number when saved.');
-      return;
-    }
-    const currentDigits = normalizeDigits(el('invNumber').value);
-    if(currentDigits){
-      const dtNow = el('docType').value === 'proforma' ? 'proforma' : 'invoice';
-      const dup = loadRecords().find(r =>
-        r.id !== editingRecordId && (r.docType || 'invoice') === dtNow && normalizeDigits(r.invNumber) === currentDigits
-      );
-      if(dup){
-        hintEl.textContent = `⚠️ این شماره قبلاً برای فاکتور «${dup.custName || 'بدون نام'}» استفاده شده`;
-        hintEl.style.color = 'var(--warn)';
-        return;
-      }
-    }
-    hintEl.style.color = '';
-    const dtHint = el('docType').value === 'proforma' ? 'proforma' : 'invoice';
-    const last = getLastUsedInvoiceNumber(dtHint);
-    hintEl.textContent = last !== null ? (dtHint === 'proforma' ? `آخرین شمارهٔ پیش\u200cفاکتور ثبت‌شده: ${toFa(last)}` : `آخرین شماره فاکتور ثبت‌شده: ${toFa(last)}`) : '';
+    const input=el('invNumber'), hint=el('invNumberHint');
+    if(!hint) return;
+    const cloud=!!(window.Cloud && Cloud.active());
+    const manual=cloud && Cloud.offlineNumbering();
+    const type=el('docType').value==='proforma'?'proforma':'invoice';
+    input.readOnly=cloud && (!!editingRecordId || (!manual && Cloud.numberingEnabled()));
+    input.setAttribute('aria-describedby','invNumberHint');
+    const last=getLastUsedInvoiceNumber(type);
+    const prefix=JX('آخرین شماره ثبت‌شده روی دستگاه: ','Last number on this device: ')+(last===null?'—':toFa(last));
+    const duplicate=(!cloud || manual) && usedNumber(input.value,type,editingRecordId);
+    hint.style.color=duplicate?'var(--warn)':'';
+    hint.textContent=prefix+' · '+(duplicate?JX('این شماره قبلاً استفاده شده است.','Number already used.'):editingRecordId?JX('شماره فاکتور ثبت‌شده ثابت است.','Issued number is locked.'):manual?JX('شماره دستی آفلاین؛ پس از اتصال بررسی می‌شود.','Manual offline number; checked on sync.'):cloud?JX('شماره نهایی توسط سرور تعیین می‌شود.','Server assigns the final number.'):'');
   }
   el('invNumber').addEventListener('input', renderInvNumberHint);
   renderInvNumberHint();
@@ -1837,10 +1869,17 @@
     if(kept.length !== trash.length) saveTrash(kept);
     return kept;
   }
+  function pendingRecordLocked(record){
+    if(window.Cloud && Cloud.active() && record && !Number.isInteger(record._rev)){
+      showToast(JX('این فاکتور هنوز همگام نشده است.','This invoice is still waiting to sync.'),'error');
+      return true;
+    }
+    return false;
+  }
   function moveRecordToTrash(id){
     const records = loadRecords();
     const idx = records.findIndex(r => r.id === id);
-    if(idx === -1) return;
+    if(idx === -1 || pendingRecordLocked(records[idx])) return false;
     const [record] = records.splice(idx, 1);
     saveRecordsArr(records, { noSync:true });
     record.deletedAt = Date.now();
@@ -1848,6 +1887,7 @@
     trash.unshift(record);
     saveTrash(trash);
     if(window.Cloud && Cloud.active() && Cloud.loggedIn()) Cloud.queueDelete(id);
+    return true;
   }
   function restoreFromTrash(id){
     const trash = loadTrash();
@@ -1999,7 +2039,7 @@
   function updateRecordStatus(id, newStatus){
     const records = loadRecords();
     const idx = records.findIndex(r => r.id === id);
-    if(idx === -1) return;
+    if(idx === -1 || pendingRecordLocked(records[idx])){ renderRecordsList(el('recordSearch').value); return; }
     const previous = InvoiceDocuments.clone(records[idx]);
     records[idx].paidStatus = newStatus;
     if(newStatus === 'paid') records[idx].paidAt = Date.now();
@@ -2182,7 +2222,7 @@
   function extendServiceReminder(id){
     const records = loadRecords();
     const idx = records.findIndex(r => r.id === id);
-    if(idx === -1) return;
+    if(idx === -1 || pendingRecordLocked(records[idx])) return;
     const r = records[idx];
     const months = Number(r.serviceReminderMonths) || 0;
     const baseDateStr = r.nextServiceDate || r.invDate;
@@ -2216,7 +2256,7 @@
       const id = disableBtn.getAttribute('data-disable-reminder');
       const records = loadRecords();
       const idx = records.findIndex(r => r.id === id);
-      if(idx > -1){
+      if(idx > -1 && !pendingRecordLocked(records[idx])){
         records[idx].serviceReminderEnabled = false;
         saveRecordsArr(records);
         if(editingRecordId === id){ el('serviceReminderEnabled').checked = false; updateServiceReminderPreview(); }
@@ -2506,7 +2546,7 @@
       const record = loadRecords().find(r => r.id === id);
       if(!record) return;
       if(!confirm('این فاکتور به سطل زباله منتقل شود؟ تا ۷ روز قابل بازگردانی است.')) return;
-      moveRecordToTrash(id);
+      if(!moveRecordToTrash(id)) return;
       if(editingRecordId === id){
         editingRecordId = null;
         el('editingBanner').style.display = 'none';
@@ -4004,7 +4044,7 @@
   });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-convert]'); if(!b) return;
-    const rec = loadRecords().find(r => r.id === b.getAttribute('data-convert')); if(!rec) return;
+    const rec = loadRecords().find(r => r.id === b.getAttribute('data-convert')); if(!rec || pendingRecordLocked(rec)) return;
     loadRecordIntoForm(rec);
     setDocType('invoice');
     el('invDate').value = todayJalaliString();
@@ -4020,7 +4060,7 @@
   applyJobUI(); renderJobGrid();
   if(needsJobChoice) openJobChooser();
 
-  window.__cloudRefreshUI = function(){ renderRecordsList(el('recordSearch').value); renderReport(); renderOverdueList(); renderCustomerProfile(); renderTrashList(); renderServiceReminders(); renderInvNumberHint(); renderEditorHistory(); if(window.InvoiceWorkspace) InvoiceWorkspace.refresh(); };
+  window.__cloudRefreshUI = function(){ if(historyInitialized && editingRecordId && editingBaseRev===null && lastSaveFingerprint===editorFingerprint()){ const confirmed=loadRecords().find(r=>r.id===editingRecordId && Number.isInteger(r._rev)); if(confirmed) loadRecordIntoForm(confirmed); } renderRecordsList(el('recordSearch').value); renderReport(); renderOverdueList(); renderCustomerProfile(); renderTrashList(); renderServiceReminders(); renderInvNumberHint(); renderEditorHistory(); if(window.InvoiceWorkspace) InvoiceWorkspace.refresh(); };
   window.__cloudRefreshPreview = function(){ renderPreview(); };
   document.querySelectorAll('.panel > h2[role="button"]').forEach(heading => {
     const panel = heading.parentElement;

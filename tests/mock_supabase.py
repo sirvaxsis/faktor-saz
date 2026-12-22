@@ -397,8 +397,15 @@ def rpc_save_invoice(uid, a):
             kind = d.get('docType','invoice')
             existing_numbers = [int(str(v['data'].get('invNumber',''))) for (owner,_),v in invoices.items()
                                 if owner == uid and v['data'].get('docType','invoice') == kind and str(v['data'].get('invNumber','')).isdigit()]
-            number_counters[(uid,kind)] = max(number_counters.get((uid,kind),1000 if kind == 'invoice' else 0),max(existing_numbers,default=0))+1
-            d['invNumber'] = str(number_counters[(uid,kind)])
+            last=max(number_counters.get((uid,kind),1000 if kind == 'invoice' else 0),max(existing_numbers,default=0))
+            requested=str(d.get('invNumber',''))
+            if is_new and d.get('offlineNumberRequested') is True and requested.isdigit() and int(requested)>0 and int(requested) not in existing_numbers:
+                number_counters[(uid,kind)] = max(last,int(requested))
+                d['invNumber']=str(int(requested))
+            else:
+                number_counters[(uid,kind)] = last+1
+                d['invNumber']=str(number_counters[(uid,kind)])
+        d.pop('offlineNumberRequested',None)
         t = now()
         previous = None if is_new else ex['data']
         ignored = {'id','savedAt','updatedAt','_rev','deletedAt','editMeta','paidStatus','paidAt','nextServiceDate','nextServiceTs','serviceReminderEnabled','serviceReminderMonths','brandFree','schemaVersion','taxCalculationVersion'}
