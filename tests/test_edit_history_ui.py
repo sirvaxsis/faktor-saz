@@ -22,6 +22,7 @@ def save(page):
 
 
 def fill(page):
+    ui.open_editor(page)
     page.locator('#custName').fill('History customer')
     page.locator('.it-desc').fill('History service')
     page.locator('.it-price').fill('1000')

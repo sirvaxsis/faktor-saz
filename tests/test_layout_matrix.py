@@ -212,6 +212,7 @@ def desktop_preview(browser,engine):
     page.set_viewport_size({'width':1366,'height':768})
     page.goto(ui.WEB_URL+'/index.html');page.wait_for_function('!!window.InvoiceEditor')
     page.evaluate("document.querySelectorAll('.panel.collapsed').forEach(p=>togglePanel(p.id))")
+    ui.open_editor(page)
     for width,height in [(1024,600),(1366,768),(1920,1080)]:
         page.set_viewport_size({'width':width,'height':height})
         page.evaluate("window.scrollTo(0,document.documentElement.scrollHeight)")
@@ -236,6 +237,7 @@ def mobile_pdf(browser,engine):
       Object.defineProperty(navigator,"share",{value:async data=>{window.__sharedFile=data.files[0];}});''')
     page.set_viewport_size({'width':390,'height':844})
     page.goto(ui.WEB_URL+'/index.html');page.wait_for_function('!!window.InvoiceEditor')
+    ui.open_editor(page)
     page.evaluate("window.__licOn=()=>false")
     page.locator('#custName').fill('محمد رضایی')
     page.locator('#custLandline').fill('021-88776655')

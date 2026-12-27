@@ -10,7 +10,7 @@
   const nav = document.getElementById('workspaceNav');
   const home = document.getElementById('workspaceHome');
   if (!nav || !home) return;
-  let active = 'editor';
+  let active = 'home';
   let dashboardPeriod = InvoiceStorage.get('inv_dashboard_period') || 'month';
   if(!['month','7','30','90','all'].includes(dashboardPeriod)) dashboardPeriod='month';
   function en(){ return document.documentElement.lang === 'en'; }
@@ -73,6 +73,5 @@
   });
   document.getElementById('langToggle').addEventListener('click',()=>setTimeout(()=>{render();updateToday();},0));
   window.InvoiceWorkspace={show,refresh,get page(){return active;}};
-  // Initialize the editor using the same path as a navigation click.
-  show('editor',false);
+  show(active,false);
 })();

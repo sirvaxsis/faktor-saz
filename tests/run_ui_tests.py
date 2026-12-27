@@ -130,7 +130,12 @@ def pick_job(pg):
         pg.wait_for_timeout(300)
 
 
+def open_editor(page):
+    page.locator('#workspaceNav [data-page="editor"]').click()
+
+
 def make_invoice(pg, tag):
+    open_editor(pg)
     pg.click('#newInvoiceBtn')
     pg.wait_for_timeout(150)
     pg.fill('#custName', 'مشتری ' + tag)
@@ -453,6 +458,7 @@ def run_regressions(browser):
     pg.wait_for_timeout(500)
     check('R1: malicious stored logo and record ID cannot create event handlers',
           pg.evaluate("!window.__injected && !document.querySelector('#logoPreviewBox [onerror], #recordsList [onmouseover]')"))
+    open_editor(pg)
     pg.fill('#custName', 'Discount test')
     pg.fill('.it-desc', 'Item')
     pg.fill('.it-qty', '1')

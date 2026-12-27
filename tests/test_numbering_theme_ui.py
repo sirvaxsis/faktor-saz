@@ -20,6 +20,7 @@ def form(browser,email):
     ui.ui_login(page,email)
     ui.wait_logged(page)
     page.wait_for_function('Cloud.numberingEnabled()')
+    ui.open_editor(page)
     page.locator('#custName').fill('Server number customer')
     page.locator('.it-desc').fill('Service')
     page.locator('.it-price').fill('1000')

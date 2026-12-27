@@ -2568,8 +2568,8 @@
     }
   });
 
-  function loadRecordIntoForm(record){
-    if(window.InvoiceWorkspace && InvoiceWorkspace.page !== 'editor') InvoiceWorkspace.show('editor',false);
+  function loadRecordIntoForm(record, {openEditor = true} = {}){
+    if(openEditor && window.InvoiceWorkspace && InvoiceWorkspace.page !== 'editor') InvoiceWorkspace.show('editor',false);
     if(draftController) draftController.suspend(true);
     editingRecordId = record.id;
     editingBaseRev = record._rev ?? null;
@@ -2618,7 +2618,7 @@
     renderInvNumberHint();
     lastSaveFingerprint = editorFingerprint();
     if(draftController) draftController.suspend(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if(openEditor) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   el('cancelEditBtn').addEventListener('click', () => {
@@ -4060,7 +4060,7 @@
   applyJobUI(); renderJobGrid();
   if(needsJobChoice) openJobChooser();
 
-  window.__cloudRefreshUI = function(){ if(historyInitialized && editingRecordId && editingBaseRev===null && lastSaveFingerprint===editorFingerprint()){ const confirmed=loadRecords().find(r=>r.id===editingRecordId && Number.isInteger(r._rev)); if(confirmed) loadRecordIntoForm(confirmed); } renderRecordsList(el('recordSearch').value); renderReport(); renderOverdueList(); renderCustomerProfile(); renderTrashList(); renderServiceReminders(); renderInvNumberHint(); renderEditorHistory(); if(window.InvoiceWorkspace) InvoiceWorkspace.refresh(); };
+  window.__cloudRefreshUI = function(){ if(historyInitialized && editingRecordId && editingBaseRev===null && lastSaveFingerprint===editorFingerprint()){ const confirmed=loadRecords().find(r=>r.id===editingRecordId && Number.isInteger(r._rev)); if(confirmed) loadRecordIntoForm(confirmed, {openEditor:false}); } renderRecordsList(el('recordSearch').value); renderReport(); renderOverdueList(); renderCustomerProfile(); renderTrashList(); renderServiceReminders(); renderInvNumberHint(); renderEditorHistory(); if(window.InvoiceWorkspace) InvoiceWorkspace.refresh(); };
   window.__cloudRefreshPreview = function(){ renderPreview(); };
   document.querySelectorAll('.panel > h2[role="button"]').forEach(heading => {
     const panel = heading.parentElement;
@@ -4083,7 +4083,7 @@
     },
     restore: editor => {
       const record = Object.assign({}, editor.form, { id:editor.recordId || 'draft', _rev:editor.baseRev ?? null, brandFree:editor.brandFree });
-      loadRecordIntoForm(record);
+      loadRecordIntoForm(record, {openEditor:false});
       editingRecordId = editor.recordId || null;
       editingBaseRev = editor.baseRev ?? null;
       if(!editingRecordId) documentSeller = null;
