@@ -5,7 +5,8 @@
 اجرا:     python3 run_ui_tests.py
 ⚠️ این آزمون‌ها «رفتار مرورگر و قرارداد API» را می‌سنجند؛ درستی SQL/RLS واقعی را نه (برای آن tests/004_tests.sql).
 """
-import json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
+import base64, hashlib, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
+from urllib.parse import parse_qs, urlencode, urlsplit
 from playwright.sync_api import sync_playwright
 
 if hasattr(sys.stdout, 'reconfigure'):
@@ -166,6 +167,43 @@ def local_count(pg, key='inv_records'):
     return pg.evaluate("(JSON.parse(localStorage.getItem('%s') || '[]')).length" % key)
 
 
+def run_google_sign_in(browser):
+    email = 'google-existing@test.local'
+    token = api_user(email)
+    status, saved = call('/rest/v1/rpc/save_invoice', 'POST', {
+        'p_id': 'google-existing-document', 'p_data': {'invNumber':'1001','custName':'Existing customer'},
+        'p_request_id':'197c79c3-acde-4c80-aaba-621300000001'
+    }, token=token)
+    assert status == 200 and saved['ok']
+    _, existing_session = call('/auth/v1/token?grant_type=password', 'POST', {'email':email,'password':'password123'})
+    ctx, page = newpage(browser, service_workers='block')
+    ctx.add_init_script("localStorage.setItem('inv_job','ac')")
+    authorization = {}
+
+    def authorize(route):
+        authorization.update({k:v[0] for k,v in parse_qs(urlsplit(route.request.url).query).items()})
+        route.fulfill(status=302, headers={'location':authorization['redirect_to']+'?'+urlencode({'code':'test-google-code'})})
+
+    def exchange(route):
+        payload = route.request.post_data_json
+        digest = hashlib.sha256(payload['code_verifier'].encode()).digest()
+        actual = base64.urlsafe_b64encode(digest).decode().rstrip('=')
+        assert payload['auth_code']=='test-google-code' and actual==authorization['code_challenge']
+        route.fulfill(json=existing_session)
+
+    page.route('**/auth/v1/settings',lambda r:r.fulfill(json={'external':{'google':True}}))
+    page.route('**/auth/v1/authorize?*',authorize)
+    page.route('**/auth/v1/token?grant_type=pkce',exchange)
+    goto_app(page)
+    page.locator('[data-act="google"]').click()
+    wait_logged(page)
+    page.wait_for_function("JSON.parse(InvoiceStorage.get('inv_records')||'[]').some(r=>r.id==='google-existing-document')")
+    check('Google code exchange opens the existing account and its invoice',
+          authorization['provider']=='google' and authorization['code_challenge_method']=='s256'
+          and 'code=' not in page.url and page.evaluate("sessionStorage.getItem('inv_google_oauth_verifier')") is None)
+    ctx.close()
+
+
 def main():
     procs, site_dir = start_servers()
     try:
@@ -173,6 +211,7 @@ def main():
             browser = p.chromium.launch(channel=os.environ.get('PLAYWRIGHT_CHANNEL') or None)
             run(browser)
             run_regressions(browser)
+            run_google_sign_in(browser)
             browser.close()
     finally:
         for pr in procs:

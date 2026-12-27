@@ -141,6 +141,42 @@
   }
   function secBody(captcha){ return captcha ? { gotrue_meta_security: { captcha_token: captcha } } : {}; }
 
+  var googleVerifierKey = 'inv_google_oauth_verifier';
+  var googleProviderCheck;
+  function googleEnabled(){
+    if(!googleProviderCheck){
+      googleProviderCheck = http('/auth/v1/settings', {auth:false}).then(function(r){
+        return !!(r.data && r.data.external && r.data.external.google === true);
+      }).catch(function(){ googleProviderCheck = null; return false; });
+    }
+    return googleProviderCheck;
+  }
+  async function signInWithGoogle(){
+    var verifier = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte=>byte.toString(16).padStart(2,'0')).join('');
+    var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    var challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    var url = new URL(base + '/auth/v1/authorize');
+    url.search = new URLSearchParams({provider:'google', redirect_to:siteBase(),
+      code_challenge:challenge, code_challenge_method:'s256', prompt:'select_account'}).toString();
+    sessionStorage.setItem(googleVerifierKey,verifier);
+    location.assign(url.href);
+  }
+  async function finishGoogleSignIn(){
+    var url = new URL(location.href);
+    var code = url.searchParams.get('code');
+    if(!code) return false;
+    var verifier = sessionStorage.getItem(googleVerifierKey);
+    url.searchParams.delete('code');
+    history.replaceState(null,'',url.pathname+url.search+url.hash);
+    if(!verifier) throw new Error('Missing Google sign-in verifier');
+    sessionStorage.removeItem(googleVerifierKey);
+    var result = await http('/auth/v1/token?grant_type=pkce', {method:'POST',auth:false,
+      body:{auth_code:code,code_verifier:verifier}});
+    var tokens = result.data;
+    if(!tokens || !tokens.access_token || !tokens.refresh_token || !tokens.user || !tokens.user.id) throw new Error('Invalid session');
+    writeSession(fromTokens(tokens));
+    return true;
+  }
   var auth = {
     signUp: function(email, password, captcha){
       return http('/auth/v1/signup?redirect_to=' + encodeURIComponent(siteBase()), { method:'POST', auth:false,
@@ -746,6 +782,7 @@
       head('☁️ ' + T('حساب فاکتورساز', 'Factorsaz account')) +
       '<div class="lic-msg">' + esc(T('اطلاعات شما به حساب‌تان وصل می‌شود و در هر دستگاه در دسترس است. سهمیهٔ رایگان و اشتراک هم به همین حساب وابسته است.', 'Your data is linked to your account and available on any device. Your free quota and subscription belong to this account.')) + '</div>' +
       '<div class="cl-tabs"><button type="button" class="btn ' + (si ? '' : 'outline') + '" data-act="tab-signin">' + T('ورود', 'Sign in') + '</button><button type="button" class="btn ' + (si ? 'outline' : '') + '" data-act="tab-signup">' + T('ثبت‌نام', 'Sign up') + '</button></div>' +
+      '<button type="button" class="btn outline" data-act="google" hidden>' + T('ادامه با گوگل', 'Continue with Google') + '</button>' +
       '<input class="cl-in" id="clEmail" type="email" autocomplete="email" placeholder="email@example.com">' +
       '<input class="cl-in" id="clPass" type="password" autocomplete="' + (si ? 'current-password' : 'new-password') + '" placeholder="' + T('رمز عبور (حداقل ۸ نویسه)', 'Password (min 8 chars)') + '">' +
       cap +
@@ -754,6 +791,10 @@
       '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;"><button type="button" class="cl-link" data-act="forgot">' + T('رمز را فراموش کرده‌ام', 'Forgot password') + '</button><button type="button" class="cl-link" data-act="resend">' + T('ارسال دوبارهٔ ایمیل تأیید', 'Resend confirmation email') + '</button></div>',
       false);
     loadCaptcha();
+    var googleButton = card().querySelector('[data-act="google"]');
+    if(window.isSecureContext && window.crypto && crypto.subtle){
+      googleEnabled().then(function(enabled){ googleButton.hidden = !enabled; });
+    }
   }
   function loadCaptcha(){
     var c = CFG.captcha || {}; var box = document.getElementById('clCaptcha'); captchaToken = '';
@@ -845,6 +886,14 @@
     var act = b.getAttribute('data-act');
     var email = (document.getElementById('clEmail') || {}).value; email = email ? email.trim() : '';
     var pass = (document.getElementById('clPass') || {}).value || '';
+    if(act === 'google'){
+      b.disabled = true;
+      signInWithGoogle().catch(function(){
+        b.disabled = false;
+        setMsg(T('ورود با گوگل شروع نشد. دوباره تلاش کنید.', 'Google sign-in could not start. Try again.'),'err');
+      });
+      return;
+    }
     if(act === 'download-conflicts'){ downloadConflicts(); return; }
     if(act === 'close'){ closeModal(); return; }
     if(act === 'tab-signin'){ authMode = 'signin'; authView(); return; }
@@ -969,8 +1018,14 @@
     renderChip();
     if(hashResult && hashResult.error){ openAuth(T('لینک نامعتبر یا منقضی است؛ دوباره تلاش کنید.', 'The link is invalid or expired; try again.')); }
     else if(hashResult && hashResult.type === 'recovery'){ openRecovery(); }
-    else if(session){ afterLogin(); }
-    else if(CFG.requireLoginOnStart){ whenJobChosen(function(){ if(!session) openAuth(); }); }
+    else {
+      finishGoogleSignIn().then(function(){
+        if(session) return afterLogin();
+        if(CFG.requireLoginOnStart) whenJobChosen(function(){ if(!session) openAuth(); });
+      }).catch(function(){
+        openAuth(T('ورود با گوگل کامل نشد. دوباره تلاش کنید.', 'Google sign-in did not finish. Try again.'));
+      });
+    }
     window.addEventListener('online', function(){ serverUnavailable=false; renderChip(); refreshUI(); if(session){ flushQueue(); afterLogin(); } });
     window.addEventListener('offline', function(){renderChip();refreshUI();});
     var backgroundSync = null, lastBackgroundSync = Date.now();
