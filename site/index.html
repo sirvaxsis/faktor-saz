@@ -85,7 +85,7 @@
       <textarea id="shareText" class="share-text" spellcheck="false"></textarea>
       <div class="field">
         <label for="shareNumber">شمارهٔ دلخواه برای پیامک (پیش‌فرض شمارهٔ مشتری است)</label>
-        <input type="text" id="shareNumber" inputmode="tel" placeholder="مثلاً 09121234567" autocomplete="off" style="direction:ltr; text-align:left;">
+        <input type="text" id="shareNumber" inputmode="tel" placeholder="شماره گیرنده" autocomplete="off" style="direction:ltr; text-align:left;">
       </div>
       <div class="share-btns">
         <button type="button" class="btn outline" id="shareSmsBtn">✉️ پیامک به این شماره</button>
@@ -325,15 +325,15 @@
           </div>
           <div class="field">
             <label for="companyName">نام شرکت / فروشگاه</label>
-            <input type="text" id="companyName" placeholder="مثلاً: شرکت خدمات کولر گازی برتر">
+            <input type="text" id="companyName" placeholder="نام شرکت یا فروشگاه">
           </div>
           <div class="field">
             <label for="companyPhone">شماره تماس</label>
-            <input type="text" id="companyPhone" inputmode="tel" placeholder="مثلاً: ۰۹۱۲۱۲۳۴۵۶۷">
+            <input type="text" id="companyPhone" inputmode="tel" placeholder="شماره همراه">
           </div>
           <div class="field">
             <label for="companyLandline">تلفن ثابت (اختیاری)</label>
-            <input type="tel" id="companyLandline" dir="ltr" inputmode="tel" maxlength="32" placeholder="مثلاً: ۰۲۱-۸۸۷۷۶۶۵۵">
+            <input type="tel" id="companyLandline" dir="ltr" inputmode="tel" maxlength="32" placeholder="تلفن ثابت با کد شهر">
           </div>
           <div class="field">
             <label for="companyAddress">آدرس</label>
@@ -361,7 +361,7 @@
           <div class="row2">
             <div class="field">
               <label for="companyBankName">نام بانک</label>
-              <input type="text" id="companyBankName" placeholder="مثلاً ملت">
+              <input type="text" id="companyBankName" placeholder="نام بانک">
             </div>
             <div class="field">
               <label for="companyAccountHolder">به نام</label>
@@ -480,7 +480,7 @@
           </div>
           <div class="field" style="position:relative;">
             <label for="custLandline">تلفن ثابت (اختیاری)</label>
-            <input type="tel" id="custLandline" dir="ltr" inputmode="tel" maxlength="32" autocomplete="off" placeholder="مثلاً: ۰۲۱-۸۸۷۷۶۶۵۵">
+            <input type="tel" id="custLandline" dir="ltr" inputmode="tel" maxlength="32" autocomplete="off" placeholder="تلفن ثابت با کد شهر">
             <div class="customer-suggest-panel" id="custLandlineSuggest"></div>
           </div>
           <div class="hint">همین‌طور که تایپ می‌کنید، اگر مشتری مشابهی قبلاً ثبت شده باشد، به‌عنوان پیشنهاد زیر همین کادر نشان داده می‌شود؛ تا خودتان روی پیشنهاد کلیک نکنید، هیچ فیلدی خودکار پر نمی‌شود.</div>
@@ -602,7 +602,7 @@
           </div>
           <div class="field">
             <label for="internalNote">📝 یادداشت داخلی کارشناس (اختیاری)</label>
-            <textarea id="internalNote" placeholder="مثلاً: مشتری بدقلقه، دفعه بعد قبل رفتن زنگ بزن / قطعه یدکی نیاز بود ولی نبود..."></textarea>
+            <textarea id="internalNote" placeholder="یادداشت برای پیگیری داخلی"></textarea>
             <div class="hint">این یادداشت فقط برای خودتان ذخیره می‌شود، روی فاکتور چاپی/PDF نشان داده نمی‌شود و مشتری آن را نمی‌بیند.</div>
           </div>
           <div class="field">
@@ -723,7 +723,7 @@
       <div class="panel-body">
         <div class="field">
           <label for="customerProfileSearch">نام، شماره تلفن یا آدرس مشتری</label>
-          <input type="text" id="customerProfileSearch" placeholder="مثلاً: احمدی یا 0912... یا آزادی">
+          <input type="text" id="customerProfileSearch" placeholder="نام، شماره تماس یا آدرس">
         </div>
         <div class="hint">با نام، شماره تلفن یا آدرس جست‌وجو کنید تا تاریخچه کامل خرید، جمع کل پول دریافتی، و وضعیت فاکتورهای همان مشتری را ببینید.</div>
         <div id="customerProfileResult"></div>
@@ -741,7 +741,7 @@
         </div>
         <div class="field">
           <label for="recordSearch">جستجو بر اساس شماره فاکتور، نام، تلفن، آدرس یا مبلغ</label>
-          <input type="text" id="recordSearch" placeholder="مثلاً: 1002 یا احمدی یا 0912... یا 5000000">
+          <input type="text" id="recordSearch" placeholder="شماره فاکتور، نام مشتری یا مبلغ">
         </div>
         <div class="action-btns" style="margin-bottom:8px;"><button type="button" class="btn outline sm" id="exportExcelBtn" style="flex:none;">📊 خروجی اکسل</button></div>
         <div class="record-filters row2">
