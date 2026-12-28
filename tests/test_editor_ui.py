@@ -28,6 +28,27 @@ def check(name, condition, detail=''):
 
 
 def run(browser):
+    first_context, first_page = ui.newpage(browser, service_workers='block')
+    first_page.set_viewport_size({'width': 390, 'height': 844})
+    first_context.add_init_script("if (!localStorage.getItem('inv_records')) localStorage.setItem('inv_records', '[]');")
+    first_page.goto(ui.WEB_URL + '/index.html')
+    chooser = first_page.locator('#jobOverlay')
+    chooser.wait_for(state='visible')
+    chooser.locator('[data-job="general"]').click()
+    first_page.reload()
+    first_page.wait_for_function('!!window.InvoiceEditor')
+    check('Job selection is kept on reload', not chooser.is_visible() and
+          first_page.evaluate("InvoiceStorage.get('inv_job')") == 'general')
+    ui.open_editor(first_page)
+    sheet = first_page.locator('#invoiceSheet')
+    check('Invoice defaults to Classic', sheet.get_attribute('data-template') == 'classic')
+    first_page.evaluate("InvoiceEditor.load({...InvoiceEditor.capture(true), id:'old-invoice', design:{template:'prime'}})")
+    check('An existing invoice keeps its template', sheet.get_attribute('data-template') == 'prime')
+    first_page.reload()
+    first_page.wait_for_function('!!window.InvoiceEditor')
+    check('Opening an old invoice does not change the default', sheet.get_attribute('data-template') == 'classic')
+    first_context.close()
+
     ctx, page = local_page(browser)
     check('E1: extracted application initializes without JavaScript errors', not page._errors, page._errors)
     check('E2: startup is hidden for ordinary website visits', not page.locator('#appStartup').is_visible())

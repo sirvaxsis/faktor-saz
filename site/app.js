@@ -630,9 +630,8 @@
   });
   // کاربران قبلی (که داده دارند) به‌طور پیش‌فرض روی «کولر گازی» می‌مانند؛ کاربر تازه در اولین ورود شغلش را انتخاب می‌کند
   const JOB_KEY = 'inv_job';
-  if(storage.get(JOB_KEY) === null && ['inv_records','inv_companyName','inv_presets_base','inv_categories_base','inv_last_number','inv_logo','inv_design'].some(k => storage.get(k) !== null)) storage.set(JOB_KEY, 'ac');
-  const needsJobChoice = storage.get(JOB_KEY) === null;
-  function currentJobId(){ const id = storage.get(JOB_KEY); return JOB_PACKS[id] ? id : 'general'; }
+  const jobChosen = () => Object.hasOwn(JOB_PACKS, storage.get(JOB_KEY));
+  function currentJobId(){ return jobChosen() ? storage.get(JOB_KEY) : 'general'; }
   function currentPack(){ return JOB_PACKS[currentJobId()]; }
 
   // ---------- توابع پک شغل، نوع سند و فیلدهای اختصاصی ----------
@@ -1632,6 +1631,7 @@
     editingBaseRev = null;
     hideEditConflict();
     documentSeller = null; currentTaxVersion = 2; lastSaveFingerprint = null;
+    setDesign(readSavedDesign(), false);
     if(draftController) draftController.clear();
     invoiceBrandFree = false;
     el('editingBanner').style.display = 'none';
@@ -2591,7 +2591,7 @@
     el('invDate').value = record.invDate || '';
     el('paidStatus').value = record.paidStatus || '';
     syncPaidStatusButtons();
-    if(record.design && window.__invSetDesign) window.__invSetDesign(record.design);
+    setDesign(Object.assign(readSavedDesign(), record.design), false);
     setSelectedCategories(categoriesOf(record));
     renderCategoryButtons();
     el('custName').value = record.custName || '';
@@ -2922,9 +2922,15 @@
     royal:  '<rect x="0" y="0" width="54" height="68" fill="#0b1220"/><rect x="3" y="3" width="48" height="62" fill="none" stroke="#d9b45a" stroke-width="1.2"/><rect x="5.5" y="5.5" width="43" height="57" fill="none" stroke="#d9b45a" stroke-width=".5"/><rect x="14" y="10" width="26" height="4.5" fill="#d9b45a"/><rect x="10" y="18" width="34" height=".8" fill="#d9b45a"/><rect x="12" y="23" width="30" height="7" fill="none" stroke="#d9b45a" stroke-width=".6"/><rect x="9" y="33" width="36" height="5" fill="#d9b45a"/><rect x="9" y="40" width="36" height="1.4" fill="#d9b45a" opacity=".4"/><rect x="9" y="45" width="36" height="1.4" fill="#d9b45a" opacity=".4"/><rect x="9" y="52" width="36" height="7" fill="#f6e4a6"/>',
     rail:   '<rect x="0" y="0" width="12" height="68" class="th-acc"/><rect x="4" y="12" width="4" height="30" fill="#fff" opacity=".9"/><rect x="17" y="6" width="22" height="5" fill="#111"/><rect x="38" y="4" width="11" height="9" class="th-acc"/><rect x="17" y="14" width="32" height="1.6" class="th-acc"/><rect x="17" y="19" width="32" height="9" class="th-tint"/><rect x="17" y="32" width="32" height="5" class="th-acc"/><rect x="17" y="39" width="32" height="1.4" class="th-line"/><rect x="17" y="44" width="32" height="1.4" class="th-line"/><rect x="17" y="52" width="32" height="9" class="th-acc"/>',
   });
-  const DEFAULT_DESIGN = { template:'prime', palette:'black', custom:'#1e3a8a', tint:'', radius:'auto', font:'md', zebra:'auto', logo:'md', face:'vazir', tface:'same', logoPos:'right', titleColor:'', totalColor:'' };
-  let design = Object.assign({}, DEFAULT_DESIGN);
-  try{ const saved = JSON.parse(storage.get('inv_design') || 'null'); if(saved && typeof saved === 'object') design = Object.assign({}, DEFAULT_DESIGN, saved); }catch(e){}
+  const DEFAULT_DESIGN = { template:'classic', palette:'black', custom:'#1e3a8a', tint:'', radius:'auto', font:'md', zebra:'auto', logo:'md', face:'vazir', tface:'same', logoPos:'right', titleColor:'', totalColor:'' };
+  function readSavedDesign(){
+    try {
+      return Object.assign({}, DEFAULT_DESIGN, JSON.parse(storage.get('inv_design') || 'null'));
+    } catch (e) {
+      return { ...DEFAULT_DESIGN };
+    }
+  }
+  let design = readSavedDesign();
 
   function hexToRgb(hex){
     const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if(!m) return [17,17,17];
@@ -2945,7 +2951,7 @@
   function applyDesign(){
     const c = colorsForDesign(design);
     const sheet = el('invoiceSheet');
-    sheet.setAttribute('data-template', TEMPLATES.some(t => t.id === design.template) ? design.template : 'prime');
+    sheet.setAttribute('data-template', TEMPLATES.some(t => t.id === design.template) ? design.template : DEFAULT_DESIGN.template);
     { const tp = TEMPLATES.find(t => t.id === sheet.getAttribute('data-template')) || {}; if(tp.dark) sheet.setAttribute('data-dark', '1'); else sheet.removeAttribute('data-dark'); if(tp.bleed) sheet.setAttribute('data-bleed', '1'); else sheet.removeAttribute('data-bleed'); if(tp.pattern) sheet.setAttribute('data-pattern', '1'); else sheet.removeAttribute('data-pattern'); }
     sheet.style.setProperty('--inv-accent', c.accent);
     const tintFinal = /^#[0-9a-f]{6}$/i.test(design.tint || '') ? design.tint : c.tint;
@@ -3964,7 +3970,6 @@
 
   // ================= پک شغل: رابط کاربری =================
   const jobOverlay = el('jobOverlay');
-  const jobChosen = () => storage.get(JOB_KEY) !== null;
   function packTitleNow(){ const p = currentPack(); return storage.get('inv_app_title') || JX(p.appTitle, p.appTitle_en); }
   function packSubNow(){ const p = currentPack(); return storage.get('inv_job_label') || JX(p.name, p.name_en); }
   function applyJobUI(){
@@ -4058,7 +4063,7 @@
   if(storage.get('inv_default_reminder_on') === '1'){ el('serviceReminderEnabled').checked = true; updateServiceReminderPreview(); }
   renderCustomFields(packFieldDefs(), {});
   applyJobUI(); renderJobGrid();
-  if(needsJobChoice) openJobChooser();
+  if(!jobChosen()) openJobChooser();
 
   window.__cloudRefreshUI = function(){ if(historyInitialized && editingRecordId && editingBaseRev===null && lastSaveFingerprint===editorFingerprint()){ const confirmed=loadRecords().find(r=>r.id===editingRecordId && Number.isInteger(r._rev)); if(confirmed) loadRecordIntoForm(confirmed, {openEditor:false}); } renderRecordsList(el('recordSearch').value); renderReport(); renderOverdueList(); renderCustomerProfile(); renderTrashList(); renderServiceReminders(); renderInvNumberHint(); renderEditorHistory(); if(window.InvoiceWorkspace) InvoiceWorkspace.refresh(); };
   window.__cloudRefreshPreview = function(){ renderPreview(); };
