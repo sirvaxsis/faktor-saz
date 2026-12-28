@@ -2385,8 +2385,8 @@
     wrap.innerHTML = `
       <div class="cust-profile-card">
         <div class="cust-profile-header">
-          <button type="button" class="btn outline sm" data-customer-back>${JX('همه مشتریان','All customers')}</button>
-          <div>
+          <button type="button" class="btn outline cust-profile-back" data-customer-back>${JX('همه مشتریان','All customers')}</button>
+          <div class="cust-profile-identity">
             <div class="cust-profile-name">${escapeHtml(latest.custName || 'بدون نام')}</div>
             <div class="cust-profile-sub">${escapeHtml(customerPhones(latest))}${latest.custAddress ? ' · ' + escapeHtml(latest.custAddress) : ''}</div>
           </div>
