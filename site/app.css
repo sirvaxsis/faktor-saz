@@ -1236,6 +1236,18 @@
   .app-head{ text-align:center; padding:62px 16px 0; }
   .app-head-title{ font-size:17px; font-weight:800; }
   .app-head-sub{ font-size:12px; color:var(--muted); margin-top:2px; }
+  .cloud-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;width:calc(100% - 32px);max-width:720px;margin:12px auto 0;padding:10px 14px;min-height:44px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);font:inherit;font-size:13px;text-align:start;cursor:pointer}
+  .cloud-bar:hover{border-color:var(--accent)}
+  .cloud-signin{width:auto;max-width:calc(100% - 32px);color:var(--accent)}
+  .cb-account{display:grid;gap:2px;min-width:0}
+  .cb-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cb-status{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+  .cb-pill,.cb-days{padding:3px 9px;border-radius:8px;background:var(--line-soft);overflow-wrap:anywhere}
+  .cb-days{background:var(--accent-soft);color:var(--accent);font-weight:700}
+  .cloud-bar.warn .cb-plan{color:var(--warn)}
+  .cl-plan-summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+  #cloudCard .cl-row > span{min-width:0;overflow-wrap:anywhere}
+  @media(max-width:560px){.cloud-bar:not(.cloud-signin){display:grid;gap:8px}}
   body .app-head ~ .layout, body.lang-en .app-head ~ .layout{ padding-top:12px; }
   .job-grid{ display:grid; grid-template-columns:1fr; gap:8px; }
   .job-card{ font-family:inherit; display:flex; align-items:center; gap:10px; text-align:start; border:1.5px solid var(--line); background:var(--panel); color:var(--ink); border-radius:12px; padding:10px 12px; cursor:pointer; }

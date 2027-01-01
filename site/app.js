@@ -107,7 +107,7 @@
   D.push(
     ['🧰 شغل و نام برنامه','🧰 Job & app name'],['شغل شما','Your job'],
     ['با عوض‌کردن شغل، لیست پیشنهادی اقلام، دسته‌بندی‌ها، یادآوری پیش‌فرض، فیلدهای اختصاصی و متن پیش‌فرض پایین فاکتور با «پک» همان شغل جایگزین می‌شود. اقلام و دسته‌هایی که خودتان اضافه کرده‌اید می‌مانند و فاکتورهای قبلی تغییر نمی‌کنند.','Changing the job replaces the item suggestions, categories, default reminder, custom fields and default footer text with that job pack. Items and categories you added yourself stay, and existing invoices do not change.'],
-    ['نام برنامه (بالای صفحه)','App name (shown at the top)'],['عنوان شغل (زیر نام برنامه)','Job title (under the app name)'],
+    ['نام نمایشی (زیر نام فاکتور نوین)','Display name (under Factor Novin)'],['عنوان شغل (زیر نام برنامه)','Job title (under the app name)'],
     ['متن پیش‌فرض پایین فاکتور (توضیحات)','Default invoice footer text (notes)'],['برای هر فاکتور جدید در کادر «توضیحات» گذاشته می‌شود و می‌توانید در همان فاکتور عوضش کنید.','Placed in the "Notes" box of each new invoice; you can change it per invoice.'],
     ['شغل شما چیست؟','What is your job?'],['یک شغل انتخاب کنید تا لیست اقلام، دسته‌بندی‌ها و فیلدهای مخصوص همان کار آماده شود. بعداً از بخش «شغل و نام برنامه» می‌توانید عوضش کنید.','Pick a job to get ready-made items, categories and fields for that work. You can change it later in "Job & app name".'],['بعداً انتخاب می‌کنم','I will choose later'],
     ['نوع سند','Document type'],['🧾 فاکتور','🧾 Invoice'],['📝 پیش\u200cفاکتور','📝 Proforma'],['اعتبار پیش\u200cفاکتور (روز)','Proforma validity (days)'],
@@ -3975,9 +3975,10 @@
   function applyJobUI(){
     const p = currentPack();
     const title = packTitleNow(), sub = packSubNow();
-    el('appHeadTitle').textContent = title; el('appHeadSub').textContent = sub;
-    document.title = title;
-    const mt = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if(mt) mt.setAttribute('content', title.slice(0, 24));
+    const brand = JX('فاکتور نوین', 'Factor Novin');
+    el('appHeadTitle').textContent = brand;
+    el('appHeadSub').textContent = storage.get('inv_app_title') || sub;
+    document.title = brand;
     el('companyName').placeholder = JX('نام شرکت یا فروشگاه','Company or shop name');
     el('newPresetInput').placeholder = JX(p.ph.preset[0], p.ph.preset[1]);
     el('newCategoryInput').placeholder = JX(p.ph.category[0], p.ph.category[1]);

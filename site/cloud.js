@@ -701,12 +701,7 @@
   //  رابط کاربری (فقط در صفحهٔ برنامه)
   // ============================================================================
   var overlay = null, chip = null;
-  var CSS = '.cloud-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;width:100%;margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);font-family:inherit;font-size:12.5px;line-height:1.7;cursor:pointer;text-align:start}'
-    + '.cloud-bar .cb-name{font-weight:700;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;unicode-bidi:plaintext}'
-    + '.cloud-bar .cb-pill{padding:1px 10px;border-radius:100px;background:var(--line-soft);white-space:nowrap}'
-    + '.cloud-bar.warn{border-color:var(--warn)}.cloud-bar.warn .cb-plan{color:var(--warn);font-weight:700}.cloud-bar.ok{border-color:var(--ok)}'
-    + '@media (max-width:480px){.cloud-bar{font-size:12px;padding:7px 10px}.cloud-bar .cb-name{flex:1 1 100%}}'
-    + '@media print{.cloud-bar,#cloudOverlay{display:none !important}}'
+  var CSS = '@media print{.cloud-bar,#cloudOverlay{display:none !important}}'
     + '#cloudOverlay .cl-tabs{display:flex;gap:6px}#cloudOverlay .cl-tabs button{flex:1}'
     + '#cloudOverlay .cl-msg{font-size:12.5px;line-height:1.9;min-height:20px}#cloudOverlay .cl-msg.err{color:var(--warn)}#cloudOverlay .cl-msg.ok{color:var(--ok)}'
     + '#cloudOverlay input.cl-in{font-family:inherit;font-size:14px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);direction:ltr;text-align:left}'
@@ -723,10 +718,14 @@
     if(st.pack_left > 0) parts.push(T(st.pack_left + ' فاکتور بسته', st.pack_left + ' pack'));
     return parts.length ? parts.join(' + ') : T('سهمیه تمام شده', 'Quota used up');
   }
-  function daysLeft(iso){
-    if(!iso) return null;
-    var d = Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
-    return isFinite(d) ? d : null;
+  function subscriptionRemaining(iso){
+    if(!iso) return '';
+    var remaining = new Date(iso).getTime() - Date.now();
+    if(!Number.isFinite(remaining)) return '';
+    if(remaining <= 0) return T('اشتراک پایان یافته', 'Subscription ended');
+    if(remaining < 86400000) return T('کمتر از یک روز مانده', 'Less than a day left');
+    var days = Math.ceil(remaining / 86400000);
+    return T(new Intl.NumberFormat('fa-IR').format(days) + ' روز مانده', days + (days === 1 ? ' day left' : ' days left'));
   }
   function renderChip(){
     if(!chip) return;
@@ -734,23 +733,22 @@
     var cachedRecords = new Map(readJSON('inv_records',[]).map(r=>[r.id,r]));
     statusNodes.forEach(node=>{ var record=cachedRecords.get(node.dataset.syncId); if(record) node.textContent=recordSyncStatus(record); });
     var q = readQueue().length;
-    var conflicts = readJSON('inv_sync_conflicts', []).length;
-    if(!session){ chip.innerHTML = '<span>☁️</span><span class="cb-pill cb-plan">' + esc(T('ورود / ثبت‌نام', 'Sign in / Sign up')) + '</span>'; chip.className = 'cloud-bar warn'; return; }
+    if(!session){ chip.textContent = T('ورود / ثبت‌نام', 'Sign in / Sign up'); chip.className = 'cloud-bar cloud-signin'; return; }
     var st = account && account.state;
     var low = st && !st.sub_active && (st.free_left + st.pack_left) <= 0;
-    var html = '<span>☁️</span><span class="cb-name">' + esc(account && account.email ? account.email : (session.user && session.user.email) || '') + '</span>';
+    var html = '<span class="cb-account"><strong>' + T('حساب من', 'My account') + '</strong><bdi class="cb-name">' + esc(account && account.email ? account.email : (session.user && session.user.email) || '') + '</bdi></span><span class="cb-status">';
     if(st){
       if(st.sub_active){
         html += '<span class="cb-pill cb-plan">' + esc(T('اشتراک فعال', 'Subscription active')) + '</span>';
-        var dl = daysLeft(st.sub_ends_at);
-        if(dl !== null) html += '<span class="cb-pill cb-days">' + esc(dl <= 0 ? T('امروز تمام می‌شود', 'ends today') : T(dl + ' روز مانده', dl + ' days left')) + '</span>';
+        var remaining = subscriptionRemaining(st.sub_ends_at);
+        if(remaining) html += '<span class="cb-pill cb-days">' + esc(remaining) + '</span>';
       } else {
         html += '<span class="cb-pill cb-plan">' + esc(planText()) + '</span>';
       }
     }
-    if(q) html += '<span class="cb-pill">⏳ ' + q + '</span>';
+    if(q) html += '<span class="cb-pill">' + esc(T(q + ' در صف ارسال', q + ' pending sync')) + '</span>';
     if(navigator.onLine === false) html += '<span class="cb-pill">' + esc(T('آفلاین','Offline')) + '</span>';
-    chip.innerHTML = html;
+    chip.innerHTML = html + '</span>';
     chip.className = 'cloud-bar' + (low ? ' warn' : (st && st.paid ? ' ok' : ''));
   }
   function setupDom(){
@@ -779,7 +777,7 @@
     var si = authMode === 'signin';
     var cap = CFG.captcha && CFG.captcha.provider && CFG.captcha.siteKey ? '<div id="clCaptcha"></div>' : '';
     openModal(
-      head('☁️ ' + T('حساب فاکتورساز', 'Factorsaz account')) +
+      head(T('ورود به فاکتور نوین', 'Sign in to Factor Novin')) +
       '<div class="lic-msg">' + esc(T('اطلاعات شما به حساب‌تان وصل می‌شود و در هر دستگاه در دسترس است. سهمیهٔ رایگان و اشتراک هم به همین حساب وابسته است.', 'Your data is linked to your account and available on any device. Your free quota and subscription belong to this account.')) + '</div>' +
       '<div class="cl-tabs"><button type="button" class="btn ' + (si ? '' : 'outline') + '" data-act="tab-signin">' + T('ورود', 'Sign in') + '</button><button type="button" class="btn ' + (si ? 'outline' : '') + '" data-act="tab-signup">' + T('ثبت‌نام', 'Sign up') + '</button></div>' +
       '<button type="button" class="btn outline" data-act="google" hidden>' + T('ادامه با گوگل', 'Continue with Google') + '</button>' +
@@ -836,14 +834,16 @@
     var ents = account && account.entitlements || [];
     var rows = '';
     rows += '<div class="cl-row"><span>' + T('ایمیل', 'Email') + '</span><span style="direction:ltr">' + esc(account ? account.email : session.user && session.user.email) + '</span></div>';
-    rows += '<div class="cl-row"><span>' + T('وضعیت', 'Status') + '</span><span>' + esc(planText() || '—') + '</span></div>';
+    var remaining = st.sub_active ? subscriptionRemaining(st.sub_ends_at) : '';
     if(st.free_limit !== undefined) rows += '<div class="cl-row"><span>' + T('سهمیهٔ رایگان', 'Free quota') + '</span><span>' + (st.free_used || 0) + ' / ' + st.free_limit + '</span></div>';
     if(st.pack_left) rows += '<div class="cl-row"><span>' + T('فاکتور بستهٔ باقی‌مانده', 'Pack invoices left') + '</span><span>' + st.pack_left + '</span></div>';
     if(st.sub_ends_at) rows += '<div class="cl-row"><span>' + T('پایان اشتراک', 'Subscription ends') + '</span><span>' + fmtDate(st.sub_ends_at) + '</span></div>';
     var hist = ents.map(function(e){ return '<div class="cl-row"><span>' + esc(e.plan_id || e.kind) + (e.status === 'cancelled' ? ' (' + T('لغو‌شده', 'cancelled') + ')' : '') + '</span><span>' + (e.kind === 'sub' ? fmtDate(e.starts_at) + ' → ' + fmtDate(e.ends_at) : (e.invoices_remaining + ' / ' + e.invoices_total)) + '</span></div>'; }).join('');
     var q = readQueue().length;
     var conflicts = readJSON('inv_sync_conflicts', []).length;
-    openModal(head('☁️ ' + T('حساب من', 'My account')) +
+    openModal(head(T('حساب من', 'My account')) +
+      '<div class="cl-plan-summary"><strong>' + esc(st.sub_active ? T('اشتراک فعال', 'Subscription active') : planText() || '—') + '</strong>' +
+      (remaining ? '<span class="cb-days">' + esc(remaining) + '</span>' : '') + '</div>' +
       '<div>' + rows + '</div>' +
       (hist ? '<div class="cl-sec">' + T('تاریخچهٔ اشتراک و بسته‌ها', 'Plan history') + '</div><div>' + hist + '</div>' : '') +
       (q ? '<div class="cl-msg err">' + T(q + ' تغییر هنوز به سرور ارسال نشده است.', q + ' changes are not synced yet.') + '</div>' : '') +
