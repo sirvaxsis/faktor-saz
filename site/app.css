@@ -1410,10 +1410,7 @@
 .workspace-shortcuts .workspace-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .workspace-shortcuts .workspace-grid button{align-items:flex-start;justify-content:space-between;text-align:start;min-height:108px;padding:14px;gap:12px;background:var(--bg)}
 .workspace-shortcuts .workspace-grid svg{box-sizing:content-box;padding:8px;border-radius:10px;background:var(--accent-soft);color:var(--accent)}
-.workspace-shortcuts .workspace-grid button[data-page="editor"]{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
-.workspace-shortcuts .workspace-grid button[data-page="editor"]:hover{background:var(--accent-hover)}
-.workspace-shortcuts .workspace-grid button[data-page="editor"] svg{background:transparent;color:inherit}
-.workspace-shortcuts .workspace-grid button:not([data-page="editor"]):hover{background:var(--accent-soft)}
+.workspace-shortcuts .workspace-grid button:hover{background:var(--accent-soft)}
 .workspace-summary{margin-block-start:clamp(24px,4vw,40px);border-block-start:1px solid var(--line);padding-block-start:18px}
 @media(max-width:650px){
   .workspace-shortcuts .workspace-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
