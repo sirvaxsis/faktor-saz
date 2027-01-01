@@ -49,7 +49,8 @@
     try { records=JSON.parse(InvoiceStorage.get('inv_records')||'[]'); } catch(e){}
     if(!Array.isArray(records)) records=[];
     const format = new Intl.NumberFormat(en()?'en':'fa-IR');
-    home.innerHTML = '<h2>'+ (en()?'Quick access':'دسترسی سریع') +'</h2><div class="workspace-grid">'+Object.keys(groups).filter(k=>k!=='home').map(key=>`<button type="button" data-page="${key}">${icon(key)}<strong>${title(key)}</strong>${key==='records'?'<small>'+format.format(records.length)+'</small>':''}</button>`).join('')+'</div>' + (active==='home' ? InvoiceDashboard.render(records,en(),new Date(),dashboardPeriod) : '');
+    const homeLabel = key => key === 'editor' ? (en() ? 'Issue invoice' : 'صدور فاکتور') : title(key);
+    home.innerHTML = '<h2>'+ (en()?'Quick access':'دسترسی سریع') +'</h2><div class="workspace-grid">'+Object.keys(groups).filter(k=>k!=='home').map(key=>`<button type="button" data-page="${key}">${icon(key)}<strong>${homeLabel(key)}</strong>${key==='records'?'<small>'+format.format(records.length)+'</small>':''}</button>`).join('')+'</div>' + (active==='home' ? InvoiceDashboard.render(records,en(),new Date(),dashboardPeriod) : '');
   }
   function show(page, scroll=true){
     if(!Object.prototype.hasOwnProperty.call(groups,page)) return;
